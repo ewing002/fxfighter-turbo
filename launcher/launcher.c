@@ -49,7 +49,7 @@ static const struct { const char *k; int v; } DEFAULTS[] = {
     { "ringouts", 1 }, { "rumble", 1 }, { "difficulty", 4 }, { "handicap1", 4 }, { "handicap2", 4 }, { "speed", 1 },
     { "ring_guard", 1 }, { "input_buffer", 4 }, { "quick_continue", 0 }, { "challenger", 1 },
     { "detail1", 1 }, { "detail2", 1 }, { "detail3", 1 }, { "detail4", 1 }, { "detail5", 2 }, { "detail6", 2 }, { "detail7", 1 },
-    { "window_w", 1280 }, { "window_h", 960 }, { "fullscreen_w", 0 }, { "fullscreen_h", 0 },
+    { "window_w", 1280 }, { "window_h", 960 }, { "fullscreen_w", 0 }, { "fullscreen_h", 0 }, { "tex_hd", 1 }, { "tex_dump", 0 },
     { "key1", 0x20 }, { "key2", 0x1e }, { "key3", 0x11 }, { "key4", 0x1f }, { "key5", 0x21 }, { "key6", 0x22 },
     { "key7", 0xcb }, { "key8", 0xcd }, { "key9", 0xc8 }, { "key10", 0xd0 }, { "key11", 0x25 }, { "key12", 0x26 },
 };
@@ -154,7 +154,7 @@ enum {
     ID_ROUNDS, ID_ROUNDTIME, ID_DIFF, ID_SPEED, ID_HC1, ID_HC2,
     ID_RINGOUTS, ID_RINGGUARD, ID_CHALLENGER, ID_QUICK, ID_RUMBLE, ID_IBUF,
     ID_KEYRESET, ID_DET_P1TEX, ID_DET_P1SHADE, ID_DET_P2TEX, ID_DET_P2SHADE, ID_DET_FLOORTEX, ID_DET_FLOOR, ID_DET_BG,
-    ID_AUTO, ID_AUTOLBL,
+    ID_AUTO, ID_AUTOLBL, ID_TEX_HD, ID_TEX_DUMP, ID_TEX_OPEN, ID_TEX_EXPORT,
     ID_KEY0 = 300,                         /* ID_KEY0 + 0..11: key buttons */
 };
 #define NPAGES 4
@@ -295,6 +295,7 @@ static void ui_from_cfg(void)
     set_check(ID_DET_P2TEX, cget("detail3")); set_check(ID_DET_P2SHADE, cget("detail4"));
     cb_select_data(ID_DET_FLOORTEX, cget("detail5")); cb_select_data(ID_DET_FLOOR, cget("detail6"));
     set_check(ID_DET_BG, cget("detail7"));
+    set_check(ID_TEX_HD, cget("tex_hd")); set_check(ID_TEX_DUMP, cget("tex_dump"));
     for (int id = ID_MUSIC; id <= ID_SFX; id++) {
         wchar_t t[16]; swprintf(t, 16, L"%d", (int)SendMessageW(C(id), TBM_GETPOS, 0, 0));
         SetWindowTextW(C(id == ID_MUSIC ? ID_MUSICV : ID_SFXV), t);
@@ -318,6 +319,7 @@ static void cfg_from_ui(void)
     kv_set("detail3", get_check(ID_DET_P2TEX)); kv_set("detail4", get_check(ID_DET_P2SHADE));
     kv_set("detail5", cb_data(ID_DET_FLOORTEX, 2)); kv_set("detail6", cb_data(ID_DET_FLOOR, 2));
     kv_set("detail7", get_check(ID_DET_BG));
+    kv_set("tex_hd", get_check(ID_TEX_HD)); kv_set("tex_dump", get_check(ID_TEX_DUMP));
 }
 
 static int file_exists(const wchar_t *p) { return GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
@@ -430,6 +432,30 @@ static void do_browse(void)
     if (GetOpenFileNameW(&o)) { wcscpy(g_pac, f); SetWindowTextW(C(ID_PACEDIT), g_pac); update_status(); }
 }
 
+/* textures\<name>.tga next to the game replace the original textures; textures_dump\ gets the originals */
+static void do_tex_open(void)
+{
+    wchar_t d[MAX_PATH]; swprintf(d, MAX_PATH, L"%ls" L"textures", g_exe_dir);
+    CreateDirectoryW(d, NULL);
+    ShellExecuteW(g_wnd, L"open", d, NULL, NULL, SW_SHOWNORMAL);
+}
+
+static void do_tex_export(void)
+{
+    if (!g_pac[0]) { MessageBoxW(g_wnd, L"Select FIGHT.PAC first (Browse ...).", L"FX Fighter Turbo", MB_ICONINFORMATION); return; }
+    wchar_t exe[MAX_PATH], cmd[2 * MAX_PATH + 40];
+    swprintf(exe, MAX_PATH, L"%lsfxfighter.exe", g_exe_dir);
+    if (!file_exists(exe)) { MessageBoxW(g_wnd, L"fxfighter.exe was not found next to the launcher.", L"FX Fighter Turbo", MB_ICONERROR); return; }
+    swprintf(cmd, 2 * MAX_PATH + 40, L"\"%ls\" \"%ls\" --export-textures", exe, g_pac);
+    STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); si.cb = sizeof si;
+    if (!CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, g_exe_dir, &si, &pi)) { MessageBoxW(g_wnd, L"The export could not be started.", L"FX Fighter Turbo", MB_ICONERROR); return; }
+    SetCursor(LoadCursorW(NULL, IDC_WAIT));
+    WaitForSingleObject(pi.hProcess, 60000);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    wchar_t d[MAX_PATH]; swprintf(d, MAX_PATH, L"%ls" L"textures_dump", g_exe_dir);
+    ShellExecuteW(g_wnd, L"open", d, NULL, NULL, SW_SHOWNORMAL);
+}
+
 static void do_reset_all(void)
 {
     if (MessageBoxW(g_wnd, L"Reset every setting shown here to the game's defaults?\n(Nothing is written until you press Save or Play.)",
@@ -515,6 +541,12 @@ static void build_ui(void)
     label(3, L"Floor detail:", 40, 308, 150);  combo(3, 200, 304, 200, ID_DET_FLOOR);
     label(3, L"Floor detail None = no floor model and no ring-outs, as in the original.", 40, 336, 560);
     check(3, L"Background", 40, 358, 260, ID_DET_BG);
+    group(3, L"Textures", 24, 392, 592, 100);
+    check(3, L"Use replacement textures (textures\\*.tga)", 40, 414, 340, ID_TEX_HD);
+    check(3, L"Export the original textures at every start", 40, 442, 340, ID_TEX_DUMP);
+    mk(3, L"BUTTON", L"Open textures folder", BS_PUSHBUTTON | WS_TABSTOP, 400, 412, 200, 26, ID_TEX_OPEN);
+    mk(3, L"BUTTON", L"Export textures now", BS_PUSHBUTTON | WS_TABSTOP, 400, 442, 200, 26, ID_TEX_EXPORT);
+    label(3, L"Exported files go to textures_dump, replacements are read from textures (same file names).", 40, 468, 560);
 
     /* buttons */
     mk(-1, L"BUTTON", L"Reset all", BS_PUSHBUTTON | WS_TABSTOP, 16, 508, 100, 30, ID_RESET);
@@ -652,6 +684,8 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         else if (id == ID_PLAY) do_play();
         else if (id == ID_SAVE) do_save(0);
         else if (id == ID_RESET) do_reset_all();
+        else if (id == ID_TEX_OPEN) do_tex_open();
+        else if (id == ID_TEX_EXPORT) do_tex_export();
         else if (id == ID_CLOSE) DestroyWindow(h);
         else if (id == ID_KEYRESET) {
             for (int i = 0; i < 12; i++) { char k[16]; snprintf(k, sizeof k, "key%d", i + 1); key_value[i] = dflt(k); key_button_text(i); }

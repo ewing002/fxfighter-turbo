@@ -63,6 +63,19 @@ Settings the launcher does not show are kept as they are, so it works together w
 the Play button, and any input (moving the mouse, a key or a click) stops it. The delay is set next to the buttons (Off, 3 ... 60 seconds) and
 saved in `launcher.cfg` (`autostart=N`, in the same folder as `options.cfg`). The launcher comes to the front when it starts.
 
+## Custom textures
+The textures of the fighters (both costumes), the floors and the backgrounds can be exported and replaced, so you can make your own or a high
+resolution pack. In the launcher, **Detail > Textures**:
+- **Export the original textures at every start** (`tex_dump=1`) writes every one of them once as a 32-bit TGA to `textures_dump\` next to
+  `fxfighter.exe` (60 files: `f4.tga` = Jake, `f4b.tga` = his second costume, `floor_h3.tga` / `floor_m3.tga` = floor, `pic3.tga` = background). An
+  existing file is never overwritten. **Export textures now** (or `fxfighter.exe FIGHT.PAC --export-textures`) does it once and opens the folder.
+- **Use replacement textures** (`tex_hd`, on by default): a file `textures\<name>.tga` next to `fxfighter.exe` (or next to `FIGHT.PAC`) is used
+  instead of the original. 24 or 32 bit TGA, plain or RLE, any size (for example 1024 x 1024 instead of 256 x 256; sizes that are not a power of
+  two are resampled). **Open textures folder** creates and opens it. Copy a file from `textures_dump` to `textures`, edit it, start the game.
+- The layout must stay the same: a fighter sheet is 4 x 4 tiles of 64 x 64 (scaled up in the same proportion), because the models' UVs fit it.
+  The original fighter sheets are drawn with the palette of the arena they are shown in, so the exported colours are those of the fighter's own
+  arena; a replacement has fixed colours. The console prints `texture: using ...` for each replacement that is loaded.
+
 ## Status
 ### Milestone 3 – complete gameplay with menus
 - Reading of the `FIGHT.PAC` archive, RLE textures, palettes, BRender models, materials and pixmaps

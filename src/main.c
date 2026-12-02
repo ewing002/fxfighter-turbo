@@ -23,6 +23,10 @@
  */
 #include <SDL.h>
 #include <SDL_opengl.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,8 +107,8 @@ static double g_ladder_time;                    /* 1P ladder: fight time so far 
 static int  g_bank0_front;                      /* sound bank 0 holds frontend.fxl (menus) */
 
 /* ---- options (saved in the user's preferences folder) ---- */
-typedef struct { int fullscreen, vsync, music, sfx, rounds, round_secs, ringouts, rumble, difficulty, hc[2], speed, ring_guard, input_buffer, det[7], quick_cont, challenger, win_w, win_h, fs_w, fs_h; } Config;
-static Config g_cfg = { 0, 1, 6, 9, 3, 60, 1, 1, 4, { 3, 3 }, 1, 1, 4, { 1, 1, 1, 1, 2, 2, 1 }, 0, 1, 1280, 960, 0, 0 };   /* difficulty: CPU level 0..7 (0x4a587c); hc: handicap
+typedef struct { int fullscreen, vsync, music, sfx, rounds, round_secs, ringouts, rumble, difficulty, hc[2], speed, ring_guard, input_buffer, det[7], quick_cont, challenger, win_w, win_h, fs_w, fs_h, tex_dump, tex_hd; } Config;
+static Config g_cfg = { 0, 1, 6, 9, 3, 60, 1, 1, 4, { 3, 3 }, 1, 1, 4, { 1, 1, 1, 1, 2, 2, 1 }, 0, 1, 1280, 960, 0, 0, 0, 1 };   /* difficulty: CPU level 0..7 (0x4a587c); hc: handicap
                                                                  * 0..7 (0x4a5878, shown 1..8; the original's default is 2) */
 /* game speed 1..3 (0x4a5899): PIT ticks per fight frame from 0x4a1cf0 (24850, 19880, 17890),
  * i.e. 48, 60 and 66.7 Hz */
@@ -185,6 +189,200 @@ static GLuint upload_indexed(const uint8_t *idx, int sw, int sh, const Rgb *pal,
     return t;
 }
 
+/* ---- texture export and replacement (HD pack) ----
+ * The textures of the fighters, the floors and the backgrounds go through load_cmp_tex. With tex_dump (options.cfg, the launcher,
+ * FX_TEXDUMP=1 or --export-textures) every one of them is written once as a 32-bit TGA to textures_dump\ next to fxfighter.exe
+ * (an existing file is never overwritten). With tex_hd (default on) a file textures\<name>.tga (24/32 bit, plain or RLE, any size)
+ * next to fxfighter.exe or next to FIGHT.PAC is used instead of the original; the layout of the sheet must stay the same
+ * (a fighter sheet is 4 x 4 tiles of 64 x 64), because the models' UVs fit it. */
+static char g_pac_dir[1024];
+
+static void tex_exe_dir(char *out, size_t n)
+{
+    char *b = SDL_GetBasePath();
+    snprintf(out, n, "%s", b ? b : "");
+    if (b) SDL_free(b);
+}
+
+static void make_dir(const char *p)
+{
+#ifdef _WIN32
+    _mkdir(p);
+#else
+    mkdir(p, 0777);
+#endif
+}
+
+static int file_readable(const char *p) { FILE *f = fopen(p, "rb"); if (f) fclose(f); return f != NULL; }
+
+/* "fight/fighters/f%db.cmp", 4 -> "f4b" */
+static void tex_base(const char *fmt, int a, char *out, size_t n)
+{
+    char full[160];
+    snprintf(full, sizeof full, fmt, a);
+    const char *s = strrchr(full, '/');
+    s = s ? s + 1 : full;
+    snprintf(out, n, "%s", s);
+    char *dot = strrchr(out, '.');
+    if (dot) *dot = 0;
+}
+
+/* TGA: truecolour 24/32 bit, uncompressed (2) or RLE (10); returns top-down RGBA */
+static uint8_t *tga_read(const char *path, int *ow, int *oh)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
+    if (len < 18 || len > (256L << 20)) { fclose(f); return NULL; }
+    uint8_t *b = malloc((size_t)len);
+    if (!b || fread(b, 1, (size_t)len, f) != (size_t)len) { fclose(f); free(b); return NULL; }
+    fclose(f);
+    int idlen = b[0], cmap = b[1], type = b[2], w = b[12] | b[13] << 8, h = b[14] | b[15] << 8, bpp = b[16], desc = b[17];
+    int ok = cmap == 0 && (type == 2 || type == 10) && (bpp == 24 || bpp == 32) && w > 0 && h > 0 && w <= 8192 && h <= 8192;
+    uint8_t *px = ok ? malloc((size_t)w * h * 4) : NULL;
+    if (!px) { free(b); return NULL; }
+    int bytes = bpp / 8;
+    long p = 18 + idlen;
+    size_t total = (size_t)w * h, i = 0;
+    while (i < total && p < len) {
+        int run = 1, raw = 1;
+        if (type == 10) { int hd = b[p++]; run = (hd & 0x7f) + 1; raw = !(hd & 0x80); }
+        for (int k = 0; k < run && i < total; k++) {
+            if (p + bytes > len) { ok = 0; break; }
+            uint8_t *d = px + i * 4;
+            d[0] = b[p + 2]; d[1] = b[p + 1]; d[2] = b[p]; d[3] = bytes == 4 ? b[p + 3] : 255;
+            i++;
+            if (type == 2 || raw) p += bytes;
+        }
+        if (type == 10 && !raw) p += bytes;
+        if (!ok) break;
+    }
+    free(b);
+    if (!ok || i < total) { free(px); return NULL; }
+    if (!(desc & 0x20)) {                                    /* stored bottom-up: flip */
+        size_t row = (size_t)w * 4;
+        uint8_t *tmp = malloc(row);
+        for (int y = 0; y < h / 2; y++) {
+            memcpy(tmp, px + y * row, row); memcpy(px + y * row, px + (size_t)(h - 1 - y) * row, row); memcpy(px + (size_t)(h - 1 - y) * row, tmp, row);
+        }
+        free(tmp);
+    }
+    *ow = w; *oh = h;
+    return px;
+}
+
+static int tga_write(const char *path, const uint8_t *rgba, int w, int h)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    uint8_t hd[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, (uint8_t)w, (uint8_t)(w >> 8), (uint8_t)h, (uint8_t)(h >> 8), 32, 0x28 };
+    fwrite(hd, 1, 18, f);
+    for (size_t i = 0; i < (size_t)w * h; i++) { uint8_t q[4] = { rgba[i*4+2], rgba[i*4+1], rgba[i*4], rgba[i*4+3] }; fwrite(q, 1, 4, f); }
+    fclose(f);
+    return 1;
+}
+
+#ifndef GL_GENERATE_MIPMAP
+#define GL_GENERATE_MIPMAP 0x8191
+#endif
+
+/* RGBA -> GL texture (non power-of-two sizes are resampled, like upload_indexed); big sheets get mipmaps */
+static GLuint upload_rgba(const uint8_t *src, int sw, int sh)
+{
+    int w = next_pot(sw), h = next_pot(sh);
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) memcpy(rgba + ((size_t)y * w + x) * 4, src + ((size_t)(y * sh / h) * sw + x * sw / w) * 4, 4);
+    int mip = w > 256 || h > 256;
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    if (mip) glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    free(rgba);
+    return t;
+}
+
+/* textures\<base>.tga next to the exe or next to FIGHT.PAC, if the replacement is on */
+static GLuint tex_replacement(const char *base)
+{
+    if (!g_cfg.tex_hd) return 0;
+    char dirs[2][1024];
+    tex_exe_dir(dirs[0], sizeof dirs[0]);
+    snprintf(dirs[1], sizeof dirs[1], "%s", g_pac_dir);
+    for (int i = 0; i < 2; i++) {
+        char p[2100];
+        snprintf(p, sizeof p, "%stextures/%s.tga", dirs[i], base);
+        if (!file_readable(p)) continue;
+        int w, h;
+        uint8_t *px = tga_read(p, &w, &h);
+        if (!px) { fprintf(stderr, "texture: cannot read %s (24/32 bit TGA expected)\n", p); continue; }
+        GLuint t = upload_rgba(px, w, h);
+        free(px);
+        printf("texture: using %s (%d x %d)\n", p, w, h);
+        return t;
+    }
+    return 0;
+}
+
+/* palettised texture -> textures_dump\<base>.tga (not overwritten if it exists) */
+static int tex_dump_one(const char *dir, const char *base, const uint8_t *idx, int w, int h, const Rgb *pal)
+{
+    char p[2200];
+    snprintf(p, sizeof p, "%s/%s.tga", dir, base);
+    if (file_readable(p)) return 0;
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+        Rgb c = pal[idx[i]];
+        rgba[i*4] = c.r; rgba[i*4+1] = c.g; rgba[i*4+2] = c.b; rgba[i*4+3] = 255;
+    }
+    int ok = tga_write(p, rgba, w, h);
+    free(rgba);
+    return ok;
+}
+
+static int dump_all_textures(void)
+{
+    char root[1024], dir[1100];
+    tex_exe_dir(root, sizeof root);
+    snprintf(dir, sizeof dir, "%stextures_dump", root);
+    make_dir(dir);
+    static const struct { const char *fmt; int w; } KINDS[] = {
+        { "fight/floors/floor_m%x.cmp", 256 }, { "fight/floors/floor_h%x.cmp", 256 }, { "fight/bgrounds/pic%x.cmp", 640 } };
+    int n = 0;
+    for (int ar = 0; ar < 12; ar++) {                          /* the palette of arena ar */
+        size_t sz; Rgb pal[256];
+        const uint8_t *d = getf("fight/bgrounds/picp%x.cmp", ar, &sz);
+        if (!d || !pal_load_pixelmap(d, sz, pal)) continue;
+        for (size_t k = 0; k < sizeof KINDS / sizeof KINDS[0]; k++) {
+            size_t usz; char base[160];
+            const uint8_t *c = getf(KINDS[k].fmt, ar, &sz);
+            uint8_t *px = c ? cmp_decode(c, sz, &usz) : NULL;
+            if (!px) continue;
+            tex_base(KINDS[k].fmt, ar, base, sizeof base);
+            n += tex_dump_one(dir, base, px, KINDS[k].w, (int)(usz / (size_t)KINDS[k].w), pal);
+            free(px);
+        }
+        int fid = ar == 0 ? 12 : ar;                           /* fighter n lives in arena n (Jerzan: 12, arena 0) */
+        static const char *const FKIND[] = { "fight/fighters/f%d.cmp", "fight/fighters/f%db.cmp" };
+        for (int k = 0; k < 2; k++) {
+            size_t usz; char base[160];
+            const uint8_t *c = getf(FKIND[k], fid, &sz);
+            uint8_t *px = c ? cmp_decode(c, sz, &usz) : NULL;
+            if (!px) continue;
+            tex_base(FKIND[k], fid, base, sizeof base);
+            n += tex_dump_one(dir, base, px, 256, (int)(usz / 256), pal);
+            free(px);
+        }
+    }
+    printf("textures: %d file(s) written to %s\n", n, dir);
+    return n;
+}
+
 static GLuint load_cmp_tex(const char *fmt, int a, int w, const Rgb *pal)
 {
     size_t sz, usz;
@@ -192,7 +390,10 @@ static GLuint load_cmp_tex(const char *fmt, int a, int w, const Rgb *pal)
     if (!d) return 0;
     uint8_t *px = cmp_decode(d, sz, &usz);
     if (!px) return 0;
-    GLuint t = upload_indexed(px, w, (int)(usz / (size_t)w), pal, 0);
+    char base[160];
+    tex_base(fmt, a, base, sizeof base);
+    GLuint t = tex_replacement(base);
+    if (!t) t = upload_indexed(px, w, (int)(usz / (size_t)w), pal, 0);
     free(px);
     return t;
 }
@@ -1048,8 +1249,6 @@ static void update_title(SDL_Window *win)
     SDL_SetWindowTitle(win, t);
 }
 
-static char g_pac_dir[1024];
-
 static void remember_pac_dir(const char *path)
 {
     snprintf(g_pac_dir, sizeof g_pac_dir, "%s", path);
@@ -1328,6 +1527,8 @@ static void cfg_load(void)
         else if (!strcmp(k, "ring_guard")) g_cfg.ring_guard = v != 0;
         else if (!strcmp(k, "quick_continue")) g_cfg.quick_cont = v != 0;
         else if (!strcmp(k, "challenger")) g_cfg.challenger = v != 0;
+        else if (!strcmp(k, "tex_dump")) g_cfg.tex_dump = v != 0;
+        else if (!strcmp(k, "tex_hd")) g_cfg.tex_hd = v != 0;
         else if (!strcmp(k, "window_w")) g_cfg.win_w = v < 320 ? 320 : v > 16384 ? 16384 : v;
         else if (!strcmp(k, "window_h")) g_cfg.win_h = v < 200 ? 200 : v > 16384 ? 16384 : v;
         else if (!strcmp(k, "fullscreen_w")) g_cfg.fs_w = v < 0 ? 0 : v > 16384 ? 16384 : v;
@@ -1357,6 +1558,7 @@ static void cfg_save(void)
     fprintf(f, "quick_continue=%d\n", g_cfg.quick_cont);
     fprintf(f, "challenger=%d\n", g_cfg.challenger);
     fprintf(f, "window_w=%d\nwindow_h=%d\nfullscreen_w=%d\nfullscreen_h=%d\n", g_cfg.win_w, g_cfg.win_h, g_cfg.fs_w, g_cfg.fs_h);
+    fprintf(f, "tex_dump=%d\ntex_hd=%d\n", g_cfg.tex_dump, g_cfg.tex_hd);
     for (int i = 0; i < 12; i++) fprintf(f, "key%d=%d\n", i + 1, g_keys[i]);
     fclose(f);
     g_cfg_dirty = 0;
@@ -1818,7 +2020,7 @@ static void video_start_next(void)
     while (g_vq_i < g_vq_n) {
         const char *nm = g_vq[g_vq_i++];
         for (int d = 0; d < 5 && !g_vid; d++) {
-            char p[1200]; snprintf(p, sizeof p, "%.1100s%.40s.brp", g_vid_dirs[d], nm);
+            char p[2100]; snprintf(p, sizeof p, "%.1100s%.40s.brp", g_vid_dirs[d], nm);
             g_vid = video_open(p);
         }
         if (!g_vid) continue;                        /* not ripped from the CD: skipped */
@@ -2877,6 +3079,8 @@ int main(int argc, char **argv)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FX Fighter", "FIGHT.PAC not found.\nPut fxfighter next to FIGHT.PAC or pass its path.", NULL);
         return 1;
     }
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--export-textures")) { dump_all_textures(); return 0; }     /* write textures_dump\ and quit (launcher button) */
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
@@ -2956,6 +3160,7 @@ int main(int argc, char **argv)
         if (base) SDL_free(base);
         cfg_load();
         cfg_apply();
+        if (g_cfg.tex_dump || getenv("FX_TEXDUMP")) dump_all_textures();
         for (int i = 0; i < SDL_NumJoysticks(); i++) pad_added(i);
         if (!g_debug_fight) g_fe_ok = fe_load();
         video_dirs_init();
