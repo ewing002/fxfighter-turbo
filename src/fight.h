@@ -84,6 +84,8 @@ typedef struct {
     const FighterInfo *fi;
     /* dynamic */
     int    move, sp, frame;
+    int    fbias;          /* clip frame shown = frame + fbias (2): the .ani loader (0x41f0a0) stores a clip's start as first + 1,
+                            * the move start (0x43e6ec) adds 1 more, and the pose (0x445f16) is start + counter */
     const AniSet *aset; int clip;
     int    owner;          /* player whose table is executed */
     float  s;              /* position along the fight line */

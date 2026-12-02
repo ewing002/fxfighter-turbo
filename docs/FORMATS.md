@@ -86,6 +86,16 @@ T = (tx, ty, tz) × 406 / 65536        // note: in the file the order is tx, tz,
 The angle is a br_angle (65536 = 360°). The Skull (14) additionally gets a head-turn offset from the game state.
 A change in `root_forward` moves the fighter forward (`BrMatrix34PostTranslate(0, Δ/2, 0)`).
 
+**The pose runs 2 frames ahead of the frame counter.** The EXE keeps all clips of a fighter in one flat frame array. The loader
+(`0x41f0a0`) stores a clip's start as `first + 1` (and its end as `last`), the move start (`0x43e6ec`) adds 1 more
+(`cb528 = start + 1`), and the pose of a tick (`0x445f16`) is `cb528 + counter`, with the counter clamped to `last − cb528`.
+So the shown frame is clip frame `counter + 2`, the counter goes up to `nframes − 3`, and the `.ste` frame numbers (`fr`, `minfr`)
+are counter values. The port keeps the counter in `Player.frame` and reads the pose through `player_frame()` with
+`Player.fbias = 2`; the move end and the end-of-tick clamp use the same offset. Every pose read (hit test, floor, ring-out,
+drawing) goes through `player_frame()`. Without the offset every hit was decided on the pose 2 frames earlier: Jake's forward
+kick (`TOWARDS N KICK`) hit the stomach although the animation reaches the face; with it, it hits the face. The DOS version has
+the same rule (found there first).
+
 ## Moves: `moves/f%d.hdr` ✅ / `moves/f%d.ste` ✅
 Loader: `0x433120`. P1's tables are at `0x4d6390` (moves) and `0x4ccd90` (states); P2's are at offsets of +0x4800 / +0x4b00.
 

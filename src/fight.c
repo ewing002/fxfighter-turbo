@@ -102,7 +102,7 @@ const AniFrame *player_frame(const Player *p)
 {
     const AniClip *c = cur_clip(p);
     if (!c || !c->nframes) return NULL;
-    int f = p->frame;
+    int f = p->frame + p->fbias;                   /* 0x445f16: the pose runs 2 frames ahead of the counter */
     if (f < 0) f = 0;
     if (f >= c->nframes) f = c->nframes - 1;
     return &c->frames[f];
@@ -540,7 +540,7 @@ static int check_end(Fight *f, int i)
         start_move(f, i, t->tgt);
         return 1;
     }
-    if (t->fr <= p->frame || p->frame >= len - 1) {
+    if (t->fr <= p->frame || p->frame >= len - 1 - p->fbias) {
         if (t->cond == 0x0a) p->face = -p->face;
         if (t->op == 0xcb) start_move_t(f, i, t->tgt, p->owner ^ 1);   /* player ^ 3 */
         else start_move(f, i, t->tgt);
@@ -1077,6 +1077,7 @@ void fight_set_arena(Fight *f, const FighterInfo *afi)
 
 void fight_reset(Fight *f)
 {
+    f->p[0].fbias = f->p[1].fbias = 2;            /* clip frame = counter + 2 (0x41f0a0, 0x43e6ec, 0x445f16) */
     f->round_timer = (f->round_secs > 0 ? f->round_secs : 60) * FIGHT_HZ;
     f->clock_acc = 0;
     f->over_timer = 0;
@@ -1110,6 +1111,7 @@ void fight_reset(Fight *f)
 
 void fight_tick(Fight *f)
 {
+    f->p[0].fbias = f->p[1].fbias = 2;            /* clip frame = counter + 2 (0x41f0a0, 0x43e6ec, 0x445f16) */
     if (f->winner >= 0 || f->round_age < f->start_delay) { f->p[0].in = f->p[1].in = 0; }
 
     {   /* 0x445002: player 2 is checked when he is at least as far from the centre */
@@ -1146,7 +1148,10 @@ void fight_tick(Fight *f)
         Player *p = &f->p[i];
         p->frame++;
         const AniClip *c = cur_clip(p);
-        if (c && p->frame >= c->nframes) p->frame = c->nframes - 1;
+        if (c && p->frame >= c->nframes - p->fbias) {   /* 0x445f16: the counter stops at the last pose: last - (first + 2) */
+            p->frame = c->nframes - 1 - p->fbias;
+            if (p->frame < 0) p->frame = 0;
+        }
         int fwd = root_fwd(p);
         p->s -= (float)p->face * (float)(fwd - p->last_fwd) * ANI_UNIT;   /* anim forward is local -Y */
         p->last_fwd = fwd;
