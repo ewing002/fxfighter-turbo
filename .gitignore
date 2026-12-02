@@ -19,3 +19,4 @@ fs
 fs.exe
 *.o
 *.ppm
+__pycache__/
