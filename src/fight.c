@@ -72,6 +72,7 @@ int fighter_info_load(FighterInfo *fi, const uint8_t *src, size_t n)
     fi->jump_v = rdf32le(d + 0x6c); fi->jump_g = rdf32le(d + 0x70); fi->jump_s = rdf32le(d + 0x74);
     for (int k = 0; k < 6; k++) fi->body_r[k] = rdf32le(d + 0x78 + 4 * k);
     for (int k = 0; k < 16; k++) fi->part_r[k] = (float)d[0x88 + k] / 256.0f;
+    fi->proj_dmg = usz > 0x98 ? d[0x98] : 10;
     if (usz >= 0x144)
         for (int j = 0; j < 18; j++) {
             fi->fa_type[j] = d[0xa0 + j]; fi->fa_speed[j] = rdf32le(d + 0xb4 + 4 * j); fi->fa_limit[j] = rdf32le(d + 0xfc + 4 * j);
@@ -365,6 +366,30 @@ static int boxes_overlap(const HitBox *a, const HitBox *b)       /* FUN_00448b84
     return 1;
 }
 
+static int damage_of(const Fight *f, int i, int op);
+
+/* the victim's body parts against a box: sets the pending hit of attacker i (shared by hit_test and the projectiles) */
+static int hit_victim(Fight *f, int i, const HitBox *box, int damage, int dir, const char *what)
+{
+    HitBox b;
+    for (int k = 0; k < 9; k++) {
+        part_box(f, i ^ 1, VICTIM_PARTS[k], &b);
+        if (boxes_overlap(box, &b)) {
+            f->hit_pending[i] = 1;
+            f->hit_damage[i] = damage;
+            f->hit_dir[i] = dir & 3;
+            /* zone from the CENTRE height of the victim's part, around 0x9999 (0.6):
+             * below 0.4 low, below 1.0 mid, else high */
+            f->hit_zone[i] = b.c[2] < 0.4f ? 2 : (b.c[2] < 1.0f ? 1 : 0);
+            f->hit_part[i] = VICTIM_PARTS[k];
+            if (getenv("FX_TRACE"))
+                fprintf(stderr, "HIT P%d %s -> part %d zone %d dmg %d\n", i + 1, what, VICTIM_PARTS[k], f->hit_zone[i], damage);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int hit_test(Fight *f, int i, int damage, int dir)
 {
     Player *a = &f->p[i];
@@ -382,22 +407,83 @@ static int hit_test(Fight *f, int i, int damage, int dir)
      * check of a move is merged with a zero box - kept as the original does it. */
     if (a->have_prev_box) { HitBox prev = a->prev_raw; a->prev_raw = box; box_merge(&box, &prev); }
     a->have_prev_box = 1;
-    for (int k = 0; k < 9; k++) {
-        part_box(f, i ^ 1, VICTIM_PARTS[k], &b);
-        if (boxes_overlap(&box, &b)) {
-            f->hit_pending[i] = 1;
-            f->hit_damage[i] = damage;
-            f->hit_dir[i] = dir & 3;
-            /* zone from the CENTRE height of the victim's part, around 0x9999 (0.6):
-             * below 0.4 low, below 1.0 mid, else high */
-            f->hit_zone[i] = b.c[2] < 0.4f ? 2 : (b.c[2] < 1.0f ? 1 : 0);
-            f->hit_part[i] = VICTIM_PARTS[k];
-            if (getenv("FX_TRACE"))
-                fprintf(stderr, "HIT P%d %s -> part %d zone %d dmg %d\n", i + 1, md->name, VICTIM_PARTS[k], f->hit_zone[i], damage);
-            return 1;
-        }
+    return hit_victim(f, i, &box, damage, dir, md->name);
+}
+
+/* ================================================================== */
+/*  Projectiles (0x43c666 launch, 0x43caab update, 0x43c8d6 hit)       */
+/*  Op 0xd3 launches one when the move's sound byte (hdr +0x18) is     */
+/*  0xf0..0xf7 (table 0x4a1b60: effect id of the class). It starts at  */
+/*  the bone hdr +0x14, flies 0.1 per tick along the fight line for    */
+/*  60 ticks, hits with a box of +-0.2 and cancels against the         */
+/*  opponent's projectile.                                              */
+/* ================================================================== */
+static void weapon_launch(Fight *f, int i)
+{
+    static const uint8_t CLS[8] = { 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x20, 0x21, 0x2e };
+    Player *p = &f->p[i];
+    const MoveDef *md = cur_move(p);
+    if (md->sound < 0xf0 || md->sound > 0xf7 || f->wp[i].active) return;
+    int cls = CLS[md->sound - 0xf0];
+    if (cls == 0x0f) return;                       /* the other projectile class (0x43d443) is not used by any move */
+    Weapon *w = &f->wp[i];
+    memset(w, 0, sizeof *w);
+    w->active = 1; w->cls = cls;
+    fight_joint(f, i, md->limbs & 15, w->pos);
+    float ux, uy; fight_line_dir(f, &ux, &uy);
+    w->vel[0] = 0.1f * ux * (float)p->face;
+    w->vel[1] = 0.1f * uy * (float)p->face;
+    w->life = 60.0f;
+    w->dmg = cls == 0x0e ? 10 : cls == 0x20 ? 7 : cls == 0x21 ? 15 : (p->fi ? p->fi->proj_dmg : 10);
+    switch (cls) {
+    case 0x10: w->hit_fx = 0x25; w->brk_fx = 0x26; break;
+    case 0x11: w->hit_fx = 0x27; w->brk_fx = 0x28; break;
+    case 0x12: w->hit_fx = 0x29; w->brk_fx = 0x2a; break;
+    case 0x2e: w->hit_fx = 0x2f; w->brk_fx = 0x30; break;
+    default:   w->hit_fx = 0x23; w->brk_fx = 0x24; break;
     }
-    return 0;
+    emit_fx(f, i, 0x10, cls);                      /* 0x44c851 also starts the sprite effect of the same id */
+}
+
+static void weapon_box(const Weapon *w, HitBox *b)
+{
+    for (int k = 0; k < 3; k++) { b->c[k] = w->pos[k]; b->mn[k] = w->pos[k] - 0.2f; b->mx[k] = w->pos[k] + 0.2f; }
+}
+
+/* 0x44c851 case 0xfe: destroy the projectile with a reason (vtable +0x10..+0x1c):
+ * 0 hit (0x43cc00: effect +0x9c on every bone of the victim), 1 blocked and 2 cancelled (0x43cc4f: effect +0xa0 on the
+ * projectile), 3 end of life (nothing) */
+static void weapon_end(Fight *f, int i, int reason)
+{
+    if (reason == 0) emit_fx(f, i ^ 1, 0x3f, f->wp[i].hit_fx);
+    else if (reason < 3) emit_fx(f, i, 0x10, f->wp[i].brk_fx);
+    f->wp[i].active = 0;
+}
+
+static void weapon_tick(Fight *f)
+{
+    for (int i = 0; i < 2; i++) {
+        Weapon *w = &f->wp[i];
+        if (!w->active) continue;
+        if (w->hit) {                              /* 0x43caab: the outcome of last tick's hit: wounded / blocked end it */
+            int r = f->hit_res[i ^ 1];
+            if (r == 1) { weapon_end(f, i, 0); continue; }
+            if (r == 2) { weapon_end(f, i, 1); continue; }
+            w->hit = 0;
+        }
+        w->life -= 1.0f;                           /* life 60.0, one unit per tick */
+        if (w->life < 0) { weapon_end(f, i, 3); continue; }
+        w->pos[0] += w->vel[0]; w->pos[1] += w->vel[1];   /* 0x43d217: position += velocity * dt */
+        HitBox b; weapon_box(w, &b);
+        if (i == 0 && f->wp[0].active && f->wp[1].active) {   /* 0x43cd10: closer than the two radii (0.2 + 0.2) cancel */
+            float d[3];
+            for (int k = 0; k < 3; k++) d[k] = f->wp[0].pos[k] - f->wp[1].pos[k];
+            if (sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) < 0.4f) { weapon_end(f, 0, 2); weapon_end(f, 1, 2); continue; }
+        }
+        if (!f->p[i ^ 1].ringout && !f->hit_pending[i] && hit_victim(f, i, &b, damage_of(f, i, w->dmg), 1, "projectile"))
+            w->hit = 1;                            /* the outcome comes from resolve_hit, read next tick */
+    }
+    f->hit_res[0] = f->hit_res[1] = 0;
 }
 
 /* damage factors (0x446690, set before every round): the attacker's "attack" times the victim's
@@ -467,6 +553,7 @@ static void process_events(Fight *f, int i)
             else if (op >= 100 && op < 150) { p->frame = r->fr; p->health -= (int)op - 100; f->cam_shake = 1; }   /* also shakes the camera */
             else if (op >= 150 && op < 200) { p->frame = r->fr; p->health -= (int)op - 150; }
             else if (op >= 0xd0 && op <= 0xd2) set_mode_from_op(f, i, op, 0);
+            else if (op == 0xd3) weapon_launch(f, i);
             else if (op >= 0xcc && op <= 0xce) {      /* break free: enough input changes so far */
                 int need = p->fi ? p->fi->mash[op - 0xcc] : 25;
                 if (op == 0xcc) need /= 2;
@@ -563,12 +650,12 @@ static void resolve_hit(Fight *f, int i)
     if (!f->hit_pending[i]) return;
     f->hit_pending[i] = 0;
     Player *a = &f->p[i], *v = &f->p[i ^ 1];
-    if ((cur_move(v)->stance & 0x3f) == 8) return;
+    if ((cur_move(v)->stance & 0x3f) == 8) { f->hit_res[i ^ 1] = 3; return; }
     unsigned vop = rec(v, v->sp)->op;
     const short *table = REACT_NORMAL;
     if (vop == 0xff) table = REACT_BLOCK;
     else if (vop == 0xfd) table = REACT_BLOCK_ALL;
-    else if (vop == 0xfe) return;                  /* invulnerable */
+    else if (vop == 0xfe) return;                  /* invulnerable (hit_res stays 0) */
     int dmg = f->hit_damage[i];
     int dir = f->hit_dir[i];
     int type = cur_move(a)->stance >> 6;
@@ -599,6 +686,7 @@ static void resolve_hit(Fight *f, int i)
     }
     /* blood 1..4 (0x17) on a hit, block sparks 1..4 (0x13) when the reaction blocks it, by the
      * attack's direction, on the victim's body part that was hit */
+    f->hit_res[i ^ 1] = wounded ? 1 : 2;
     emit_fx(f, i ^ 1, f->hit_part[i], (wounded ? 0x17 : 0x13) + dir);
     if (v->stun > 75.f && v->health > 0) {         /* dazed (0x496b98) */
         v->stun = 0;
@@ -1103,6 +1191,8 @@ void fight_reset(Fight *f)
         p->stun = 0; p->combo = 0; p->mash = 0; p->in_react = 0; p->pend = 0; p->pend_t = 0;
         p->pelvis_out = 0;
         f->hit_pending[i] = 0;
+        f->wp[i].active = 0;
+        f->hit_res[i] = 0;
     }
     for (int i = 0; i < 2; i++) start_move(f, i, MOVE_STAND);
     f->last_gap = f->p[1].s - f->p[0].s;
@@ -1140,6 +1230,7 @@ void fight_tick(Fight *f)
         }
         p->prev_in = p->in;
     }
+    weapon_tick(f);
     resolve_hit(f, 0);
     resolve_hit(f, 1);
 
@@ -1212,3 +1303,6 @@ void fight_tick(Fight *f)
         if (f->over_timer <= 0) { if (f->hold) f->over_timer = 0; else fight_reset(f); }
     }
 }
+
+/* test hook (fightsim): start a move of fighter i directly */
+void fight_force_move(Fight *f, int i, int move) { start_move(f, i, move); process_events(f, i); }

@@ -53,7 +53,7 @@ int main(int argc, char **argv)
         int w = f.winner;
         if (getenv("FORCE_IN")) { f.p[0].cpu = 0; f.p[1].cpu = 0; f.p[0].in = (t > 60 && t < (getenv("HOLD") ? atoi(getenv("HOLD")) : 70)) ? (unsigned)strtol(getenv("FORCE_IN"), 0, 16) : 0; }
         if (getenv("FORCE_SEQ")) {          /* "tick:hexinput:len,..." for player 1, player 2 stands still */
-            f.p[0].cpu = 0; f.p[1].cpu = 0; f.p[0].in = 0;
+            f.p[0].cpu = 0; f.p[1].cpu = 0; f.p[0].in = 0; f.p[1].in = getenv("FORCE_IN2") ? (unsigned)strtol(getenv("FORCE_IN2"), 0, 16) : 0;
             for (const char *q = getenv("FORCE_SEQ"); q && *q; ) {
                 char *e; long t0 = strtol(q, &e, 10); unsigned v = 0; long len = 1;
                 if (*e == ':') { v = (unsigned)strtoul(e + 1, &e, 16); if (*e == ':') len = strtol(e + 1, &e, 10); }
@@ -61,10 +61,12 @@ int main(int argc, char **argv)
                 q = *e == ',' ? e + 1 : e; if (*e != ',') break;
             }
         }
+        if (getenv("FORCE_MOVE")) for (const char *q = getenv("FORCE_MOVE"); q && *q; ) { char *e; long mt = strtol(q, &e, 10); long mv = *e == ':' ? strtol(e + 1, &e, 10) : 0; if (t == mt) fight_force_move(&f, 0, (int)mv); if (*e != ',') break; q = e + 1; }
         fight_tick(&f);
         if (getenv("FORCE_IN") && t > 55 && t < 130) printf("%d %-22s mode %d jt %.2f z %.2f s %.2f vel %.2f\n", t, player_move_name(&f.p[0]), f.p[0].mode, f.p[0].jt, f.p[0].z, f.p[0].s, f.p[0].vel);
         if (getenv("SND")) for (int k = 0; k < f.nsnd; k++) printf("SND %d %d %d\n", t, f.snd[k].bank, f.snd[k].index);
         f.nsnd = 0;
+        if (getenv("V")) for (int i = 0; i < 2; i++) if (f.wp[i].active && t % 10 == 0) printf("%5d P%d projectile cls %#x pos (%.2f,%.2f,%.2f) life %.0f\n", t, i + 1, f.wp[i].cls, f.wp[i].pos[0], f.wp[i].pos[1], f.wp[i].pos[2], f.wp[i].life);
         float r = fabsf(f.ang - 1.5707963f); if (r > maxrot) maxrot = r;
         if (getenv("FLOOR")) for (int i = 0; i < 2; i++) {
             if (f.p[i].ringout) continue;

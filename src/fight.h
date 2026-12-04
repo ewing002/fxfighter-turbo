@@ -65,6 +65,7 @@ typedef struct {
     float jump_v, jump_g, jump_s;   /* 0x6c 0x70 0x74 jump arc               */
     float body_r[6];         /* 0x78  body radius per move class             */
     float part_r[16];        /* 0x88  hit cube half-size per body part (/256) */
+    int   proj_dmg;          /* 0x98  default damage of a projectile (0x43cdb2 +0x84) */
     /* arenas (fi n = arena n): floor part animation slots 0..17 for 0x428f0a */
     uint8_t fa_type[18];     /* 0xa0  bit 0x80: stop at the limit; low 7 bits: 1 move x, 2 z, 3/4/5 turn x/y/z, else y */
     float fa_speed[18];      /* 0xb4  per tick (units, or degrees for the turns) */
@@ -125,8 +126,18 @@ typedef struct {
     int    nmesh;
 } Player;
 
+/* a projectile (class 0x43cdb2, Sfxproj.c): at most one per fighter */
+typedef struct {
+    int   active, cls;       /* cls: effect id of the launch (0x0e, 0x10, 0x11, 0x12, 0x20, 0x21, 0x2e) */
+    float pos[3], vel[2];    /* world position, per-tick step along x / y */
+    float life;              /* +0x78: 60 ticks */
+    int   dmg, hit_fx, brk_fx;
+    int   hit;               /* +0x8f: the hit test found the victim, the outcome is read on the next update */
+} Weapon;
+
 typedef struct {
     Player p[2];
+    Weapon wp[2];            /* projectile of each fighter (0xd3 on a move with sound byte 0xf0..0xf7) */
     float  ox, oy, ang;    /* fight line: origin and direction (a8684) */
     float  ring_half, fall_depth;
     float  land_half;      /* half size of the lower ground at fall_depth (0 = unknown) */
@@ -156,6 +167,7 @@ typedef struct {
     struct { uint8_t bank, index; } snd[32];
     /* pending hits produced during event processing */
     int    hit_pending[2], hit_damage[2], hit_zone[2], hit_dir[2];
+    int    hit_res[2];     /* 4c6ef8: outcome of the last hit on this fighter: 0 none, 1 wounded, 2 blocked, 3 throw */
     int    hit_part[2];    /* c6f00: the victim's body part the hit landed on (bone group of the effect) */
     /* sprite effect requests for the front end (0x44c666, at most 4 per frame): player, bone group
      * (row of 0x4aa510, -2 = the fighter's floor position), effect id of the .slb libraries */
@@ -168,6 +180,7 @@ void fight_init_player(Player *pl, const MoveSet *ms, const AniSet *own, const A
 void fight_set_arena(Fight *f, const FighterInfo *arena_fi);
 void fight_reset(Fight *f);
 void fight_tick(Fight *f);                         /* one FIGHT_HZ tick */
+void fight_force_move(Fight *f, int i, int move);   /* test hook */
 const AniFrame *player_frame(const Player *pl);
 const char *player_move_name(const Player *pl);
 int player_move_cam(const Player *pl);

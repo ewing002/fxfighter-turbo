@@ -249,8 +249,15 @@ static const Fight *g_f;                                    /* fight being drawn
 static void bone_m(int player, int bone, float m[4][3])
 {
     if (g_f && bone >= 0 && bone < 16) fight_bone(g_f, player & 1, bone, m);
+    else if (g_f && bone == 16) {                           /* the fighter's projectile: a point */
+        memset(m, 0, sizeof(float) * 12); m[0][0] = m[1][1] = m[2][2] = 1;
+        memcpy(m[3], g_f->wp[player & 1].pos, sizeof m[3]);
+    }
     else { memset(m, 0, sizeof(float) * 12); m[0][0] = m[1][1] = m[2][2] = 1; }
 }
+/* bone group g (0x4aa510); 0x10 = the projectile (bone 16) */
+static int grp_n(int g) { return g == 0x10 ? 1 : GROUPS[g][0]; }
+static int grp_bone(int g, int b) { return g == 0x10 ? 16 : GROUPS[g][b]; }
 static void apply_p(const float m[4][3], const float v[3], float out[3])   /* BrMatrix34ApplyP */
 {
     float r[3];
@@ -294,7 +301,7 @@ static void emitter(int count, SLib *lib, const int32_t *e, const float m[4][3],
         /* fall through */
     case 1: {                                               /* ...or toward an own bone */
         float t[3] = { 0, 0, 0 };
-        if (e[3] != 0x10 && e[3] >= 0 && e[3] < 16) {      /* 0x10: the projectile (none in Turbo) */
+        if (e[3] >= 0 && e[3] <= 16) {                      /* 0x10: the projectile */
             float tm[4][3], to[3] = { e[4] * FX1, e[5] * FX1, e[6] * FX1 };
             bone_m(player, e[3], tm);
             apply_p(tm, to, t);
@@ -357,9 +364,9 @@ static int run(Spr *s, float dt)
             float off[3] = { c[3] * FX1, c[4] * FX1, c[5] * FX1 };
             if (g == -1) { g = s->group; off[0] = off[1] = off[2] = 0; }
             if (g < 0 || g > 63) break;
-            for (int b = 1; b <= GROUPS[g][0]; b++) {
+            for (int b = 1; b <= grp_n(g); b++) {
                 float m[4][3];
-                bone_m(s->player, GROUPS[g][b], m);
+                bone_m(s->player, grp_bone(g, b), m);
                 emitter(c[6], lib, lib->emit[c[1]], m, off, s->player);
             }
             break;
@@ -373,13 +380,12 @@ static int run(Spr *s, float dt)
                 spr_init(n, lib, c[1], s->player, -2, c[7]);
                 break;
             }
-            if (g == 0x10) break;                           /* the projectile: none in Turbo */
             float off[3] = { c[3] * FX1, c[4] * FX1, c[5] * FX1 };
             if (g == -1) { g = s->group; off[0] = off[1] = off[2] = 0; }
             if (g < 0 || g > 63) break;
             if (c[6] < 0 || c[6] > 4) break;                /* "bad sprite type" */
-            for (int b = 1; b <= GROUPS[g][0]; b++) {
-                int bone = GROUPS[g][b];
+            for (int b = 1; b <= grp_n(g); b++) {
+                int bone = grp_bone(g, b);
                 Spr *n = spr_new(c[6] == 0 ? C_FIXED : c[6] == 1 ? C_FOLLOW : C_BONE);
                 if (!n) break;
                 n->bone = bone; n->euler = c[6];
@@ -463,7 +469,9 @@ void sprfx_update(const Fight *f, float dt, const float eye[3], const float dir[
     for (int i = 0; i < g_nspr; i++) {                     /* children spawned now are updated too */
         Spr *s = &g_spr[i];
         int alive = 1;
-        if (s->cls == C_FOLLOW) {                           /* 0x41642c */
+        if (s->bone == 16 && (s->cls == C_FOLLOW || s->cls == C_BONE) && !f->wp[s->player].active) {
+            alive = 0;                                      /* the projectile is gone */
+        } else if (s->cls == C_FOLLOW) {                    /* 0x41642c */
             float m[4][3]; bone_m(s->player, s->bone, m);
             memcpy(s->pos, m[3], sizeof s->pos);
         } else if (s->cls == C_BONE) {                      /* 0x43c3c5 */

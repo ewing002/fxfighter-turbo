@@ -42,7 +42,7 @@ BRender is statically linked, a fixed-point (16.16) build.
 5. ✅ **Sound**: CD music as MP3, `.asf` sound effects, banks, announcer, menu sounds. The original uses no spatial audio (no
    pan, pitch or distance attenuation); the `.slb` files are not sound parameters but sprite-effect libraries
    (✅ `src/sprfx.c`: block sparks, blood, the effects of the special moves, water splash, teleport; see `docs/FORMATS.md`.
-   Projectiles (`Sfxproj.c`) are dead code: Turbo's move tables do not launch them)
+   Projectiles (`Sfxproj.c`): Ashraf's fireball, see `docs/FORMATS.md`)
 6. ✅ **AI**: the original `0x425892` reverse-engineered (`ai_think` in `src/fight.c`, description: `docs/FORMATS.md`), difficulty level in the OPTIONS menu ·
    the `0x424d8f` ring-edge check also follows the original (2 units from the tracked pelvis: left, right or back)
 7. **Extras**: gamepad (SDL_GameController), widescreen, high resolution, FMV player (✅ `src/video.c`).

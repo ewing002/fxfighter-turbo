@@ -260,7 +260,7 @@ literal bytes, `c == -128`: end, otherwise the next byte `1-c` times; every stor
 | 5 | child sprite: `[1]` start command, `[2]` bone group, `[3..5]` offset, `[6]` kind, `[7]` pull toward the camera (16.16) |
 
 Bone group: a row of the `0x4aa510` table (`u8 count, bones`; rows 0..15 are the individual body parts, rows 16..63 are groups,
-the last one is all 16). `-1` = the parent's group without offset, `0x10` = the projectile (if there is one), `-2` = the fighter's foot point (`0x4a8690`).
+the last one is all 16). `-1` = the parent's group without offset, `0x10` = the projectile (bone 16, the position of the fighter's `Weapon`), `-2` = the fighter's foot point (`0x4a8690`).
 Child sprite kinds: 0 = fixed where the bone is now (`0x447f4a`); 1 = follows the bone (`0x4163d0`); 2–4 = follows the bone
 with an offset, and rotates relative to the bone (`0x43c2f0`: the first term of the Euler angle of the camera→bone matrix, for 2
 `0x7ff8 - angle`, order 2 / 5 / 4).
@@ -287,8 +287,18 @@ own blood takes the place of the generic one.
   the teleporting fighter is invisible (`0x444ea6`: the body-part actors' type is 0, `0x4a8828 = 1`) until `0x1fd999` PIT ticks
   (approx. 1.75 s of real time, 84 ticks at 48 Hz) have elapsed since the start of the round
   (`0x4c7270`, `0x4464c2`) (`0x444f54`) – at that point the light beam is at its widest;
-- projectiles (`0x43cdb2`, `Sfxproj.c`: own hit check with `0x4491f7`) would be launched from event 0xd3 and from the 0xf0–0xf7 move
-  sounds, but **none of the Turbo's move tables use them** – dead code, the port does not implement it.
+- projectiles (`0x43cdb2`, `Sfxproj.c`, `Weapon` in `src/fight.c`): event `0xd3` launches one when the move's sound byte (header `+0x18`)
+  is `0xf0`–`0xf7` (table `0x4a1b60`: effect ids `0x0e 0x0f 0x10 0x11 0x12 0x20 0x21 0x2e`; `0x0f` is another class that no move uses).
+  It starts at the body-part group of header `+0x14` (a single part below 16) and flies along the fighter's own heading (`0x43c666` takes
+  the yaw of the fighter's floor frame, not of the bone: the velocity is `(cos, -sin, 0) * 0.1`), `position += velocity * dt`, life 60.0
+  minus `dt` (1 per tick) per update. Its hit test (`0x43c8d6`) is a box of ±0.2 against the opponent's body parts (`0x4491f7`, damage 10 /
+  7 / 15 for the ids `0x0e` / `0x20` / `0x21`, else byte `0x98` of the fighter's `fi` file); the outcome of the hit (`0x4c6ef8`: 1 wounded,
+  2 blocked, 3 throw) is read on the next update: wounded = destroy with reason 0 (effect `+0x9c` on every bone of the victim), blocked =
+  reason 1 (effect `+0xa0` on the projectile), other outcomes let it fly on. Two projectiles closer than 0.4 (the radii `+0x7c`, 0.2 each)
+  destroy each other with reason 2 (effect `+0xa0` each); the end of life (reason 3) shows nothing. Effects: the launch (id = class, with a child
+  following group `0x10`), the hit (`0x23 0x25 0x27 0x29 0x2f`) and the break (`0x24 0x26 0x28 0x2a 0x30`). Only two moves
+  use it: Ashraf's fireball (move 269 `FIREBALL  X DUCK`, entered from 268 `FIRE BALL` with fwd + a new punch press while the opponent's stance is 5, i.e. a crouch hit reaction or getting up – so in play it only fires at an opponent in that state) and Siren's `ENERGY5` (311, no transition
+  leads to it). Siren's class `0x0e` effects live in `kwondo.slb`, which is not loaded in her fights, so it has no sprite.
 The id 43 of Rygil's (9) moves is not present in any library, and in the original it draws nothing either.
 `FX_SPRTRACE=1` prints the requested effects.
 

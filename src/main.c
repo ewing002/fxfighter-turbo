@@ -3201,7 +3201,16 @@ int main(int argc, char **argv)
                 if (after < 0 && g_fight.winner >= 0 && g_fight.ko_reason == 1) { after = -ticks; printf("ring out at tick %d\n", t); }
             }
         }
-        for (int t = 0; t < ticks; t++) { fight_tick(&g_fight); match_tick(); camera_step(0); fx_tick(); g_fight.nsnd = 0; }
+        for (int t = 0; t < ticks; t++) {
+            if (getenv("FX_FORCE_MOVE"))               /* test: "tick:move,..." starts moves of player 1 */
+                for (const char *q = getenv("FX_FORCE_MOVE"); q && *q; ) {
+                    char *e; long mt = strtol(q, &e, 10), mv = *e == ':' ? strtol(e + 1, &e, 10) : 0;
+                    if (t == mt) { g_fight.p[0].cpu = 0; fight_force_move(&g_fight, 0, (int)mv); }
+                    if (*e != ',') break;
+                    q = e + 1;
+                }
+            fight_tick(&g_fight); match_tick(); camera_step(0); fx_tick(); g_fight.nsnd = 0;
+        }
         return screenshot_mode(shot, win);
     }
     update_title(win);
