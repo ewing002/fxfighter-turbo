@@ -5,11 +5,31 @@ if(WIN32)
 endif()
 
 set(CMAKE_C_STANDARD 11)
+
+if(ANDROID)
+  # SDL2 from source (-DSDL2_SRC=<folder>), GLES 1.1; android/build.py makes the APK
+  set(SDL_SHARED ON CACHE BOOL "" FORCE)
+  set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+  set(SDL_TEST OFF CACHE BOOL "" FORCE)
+  add_subdirectory(${SDL2_SRC} sdl2)
+  add_library(main SHARED src/main.c src/assets.c src/fight.c src/audio.c src/ui.c src/fe3d.c src/fe3d_gl.c src/fe3d_vm.c
+    src/video.c src/sprfx.c src/gles.c src/android.c)
+  # as on the PC: signed char, no fused multiply-add
+  target_compile_options(main PRIVATE -fsigned-char -ffp-contract=off -Wall -Wno-unused-function)
+  target_link_libraries(main PRIVATE SDL2::SDL2 GLESv1_CM m log)
+  return()
+endif()
+
 find_package(SDL2 REQUIRED)
 find_package(OpenGL REQUIRED)
 
 add_executable(fxfighter WIN32 src/main.c src/assets.c src/fight.c src/audio.c src/ui.c src/fe3d.c src/fe3d_gl.c src/fe3d_vm.c src/video.c src/sprfx.c)
 target_include_directories(fxfighter PRIVATE ${SDL2_INCLUDE_DIRS})
+option(FX_GLSHIM "Draw through the Android GL layer (src/gles.c), to check it on the desktop" OFF)
+if(FX_GLSHIM)
+  target_sources(fxfighter PRIVATE src/gles.c)
+  target_compile_definitions(fxfighter PRIVATE FX_GLSHIM)
+endif()
 if(TARGET SDL2::SDL2)
   target_link_libraries(fxfighter PRIVATE SDL2::SDL2main SDL2::SDL2 OpenGL::GL)
 else()

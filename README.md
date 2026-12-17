@@ -2,7 +2,7 @@
 
 A native, cross-platform rewrite of the 1996 Windows fighting game **FX Fighter Turbo**. It is new C code that reads the data of the
 **original game** (`FIGHT.PAC`). It does not run or emulate the original executable.
-It builds on Windows 10/11, Linux and macOS.
+It builds on Windows 10/11, Linux, macOS and Android.
 
 **The game data is not included.** The repository contains no original game content and no binaries. You need your own copy of
 FX Fighter Turbo; the program reads its files at run time.
@@ -63,18 +63,24 @@ Settings the launcher does not show are kept as they are, so it works together w
 the Play button, and any input (moving the mouse, a key or a click) stops it. The delay is set next to the buttons (Off, 3 ... 60 seconds) and
 saved in `launcher.cfg` (`autostart=N`, in the same folder as `options.cfg`). The launcher comes to the front when it starts.
 
+## Android
+The game also runs on Android 6.0+ phones, with on-screen buttons or a controller. The APK contains no game data: copy your own `FIGHT.PAC` and
+`FIGHT.EXE` (and the `music` and `video` folders, if you have them) to the phone, as a folder or a ZIP file, and choose **Import game files**.
+The launcher has the same settings as the Windows one. Building, the buttons and details: [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Custom textures
 The textures of the fighters (both costumes), the floors and the backgrounds can be exported and replaced, so you can make your own or a high
 resolution pack. In the launcher, **Detail > Textures**:
-- **Export the original textures at every start** (`tex_dump=1`) writes every one of them once as a 32-bit TGA to `textures_dump\` next to
-  `fxfighter.exe` (60 files: `f4.tga` = Jake, `f4b.tga` = his second costume, `floor_h3.tga` / `floor_m3.tga` = floor, `pic3.tga` = background). An
+- **Export the original textures at every start** (`tex_dump=1`) writes every one of them once as a PNG to `textures_dump\` next to
+  `fxfighter.exe` (60 files: `f4.png` = Jake, `f4b.png` = his second costume, `floor_h3.png` / `floor_m3.png` = floor, `pic3.png` = background). An
   existing file is never overwritten. **Export textures now** (or `fxfighter.exe FIGHT.PAC --export-textures`) does it once and opens the folder.
-- **Use replacement textures** (`tex_hd`, on by default): a file `textures\<name>.tga` next to `fxfighter.exe` (or next to `FIGHT.PAC`) is used
-  instead of the original. 24 or 32 bit TGA, plain or RLE, any size (for example 1024 x 1024 instead of 256 x 256; sizes that are not a power of
-  two are resampled). **Open textures folder** creates and opens it. Copy a file from `textures_dump` to `textures`, edit it, start the game.
+- **Use replacement textures** (`tex_hd`, on by default): a file `textures\<name>.png` next to `fxfighter.exe` (or next to `FIGHT.PAC`) is used
+  instead of the original. Any size up to 8192 x 8192 (for example 2048 x 2048 instead of 256 x 256; sizes that are not a power of two are
+  resampled). 24 or 32 bit TGA files work too; if both exist, the PNG is used. **Open textures folder** creates and opens it. Copy a file from `textures_dump` to `textures`, edit it, start the game.
 - The layout must stay the same: a fighter sheet is 4 x 4 tiles of 64 x 64 (scaled up in the same proportion), because the models' UVs fit it.
   The original fighter sheets are drawn with the palette of the arena they are shown in, so the exported colours are those of the fighter's own
   arena; a replacement has fixed colours. The console prints `texture: using ...` for each replacement that is loaded.
+- **Android:** the launcher's **Import HD textures** takes every PNG or TGA file from a folder or a ZIP file.
 
 ## Status
 ### Milestone 3 – complete gameplay with menus
@@ -235,9 +241,12 @@ The CI workflow `.github/workflows/build.yml` produces the Windows build (`fxfig
 - `src/sprfx.[ch]`: the fight's sprite effects (`fight/sfx/*.slb`: sparks, blood, move effects, teleport)
 - `src/fe3d*.[ch]`: the 3D menu (assets, script VM, renderer)
 - `src/video.[ch]`: the FMV (`.brp`) player
+- `src/stb_image.h`, `src/stb_image_write.h`: PNG textures (stb_image 2.30, stb_image_write 1.16; public domain)
 - `src/audio.[ch]`, `src/dr_mp3.h`, `src/stb_vorbis.c`: music (MP3 with dr_mp3 v0.7.2, Ogg Vorbis with stb_vorbis 1.22; both public domain / MIT-0), the sound effect mixer and the `.asf` decoder
 - `tests/fightsim.c`: headless fight simulation (two CPU players), for regression tests
 - `tests/fecheck.c`, `tests/fevm.c`, `tests/brpcheck.c`: front end asset check, script VM test, video decoder check
 - `tools/*.py`: Python tools (unpacking, dumps, format research, `rip_cd.py`, `rip_video.py`)
+- `src/glport.h`, `src/gles.c`, `src/android.c`, `src/touch.h`, `android/`: the Android version (GLES 1.1 layer, on-screen buttons, launcher, build script)
+- `docs/ANDROID.md`: the Android version
 - `docs/FORMATS.md`: description of the reverse-engineered formats
 - `docs/ROADMAP.md`: the plan for further work

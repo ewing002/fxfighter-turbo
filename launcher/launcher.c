@@ -432,7 +432,7 @@ static void do_browse(void)
     if (GetOpenFileNameW(&o)) { wcscpy(g_pac, f); SetWindowTextW(C(ID_PACEDIT), g_pac); update_status(); }
 }
 
-/* textures\<name>.tga next to the game replace the original textures; textures_dump\ gets the originals */
+/* textures\<name>.png (or .tga) next to the game replace the original textures; textures_dump\ gets the originals */
 static void do_tex_open(void)
 {
     wchar_t d[MAX_PATH]; swprintf(d, MAX_PATH, L"%ls" L"textures", g_exe_dir);
@@ -542,7 +542,7 @@ static void build_ui(void)
     label(3, L"Floor detail None = no floor model and no ring-outs, as in the original.", 40, 336, 560);
     check(3, L"Background", 40, 358, 260, ID_DET_BG);
     group(3, L"Textures", 24, 392, 592, 100);
-    check(3, L"Use replacement textures (textures\\*.tga)", 40, 414, 340, ID_TEX_HD);
+    check(3, L"Use replacement textures (textures\\*.png, *.tga)", 40, 414, 340, ID_TEX_HD);
     check(3, L"Export the original textures at every start", 40, 442, 340, ID_TEX_DUMP);
     mk(3, L"BUTTON", L"Open textures folder", BS_PUSHBUTTON | WS_TABSTOP, 400, 412, 200, 26, ID_TEX_OPEN);
     mk(3, L"BUTTON", L"Export textures now", BS_PUSHBUTTON | WS_TABSTOP, 400, 442, 200, 26, ID_TEX_EXPORT);

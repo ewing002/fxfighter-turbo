@@ -19,4 +19,5 @@ fs
 fs.exe
 *.o
 *.ppm
+*.apk
 __pycache__/

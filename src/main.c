@@ -22,7 +22,8 @@
  * Both: N next arena, B background, mouse drag orbit, wheel zoom, F11 fullscreen, Esc main menu
  */
 #include <SDL.h>
-#include <SDL_opengl.h>
+#include "glport.h"
+#include "touch.h"
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
@@ -107,8 +108,8 @@ static double g_ladder_time;                    /* 1P ladder: fight time so far 
 static int  g_bank0_front;                      /* sound bank 0 holds frontend.fxl (menus) */
 
 /* ---- options (saved in the user's preferences folder) ---- */
-typedef struct { int fullscreen, vsync, music, sfx, rounds, round_secs, ringouts, rumble, difficulty, hc[2], speed, ring_guard, input_buffer, det[7], quick_cont, challenger, win_w, win_h, fs_w, fs_h, tex_dump, tex_hd; } Config;
-static Config g_cfg = { 0, 1, 6, 9, 3, 60, 1, 1, 4, { 3, 3 }, 1, 1, 4, { 1, 1, 1, 1, 2, 2, 1 }, 0, 1, 1280, 960, 0, 0, 0, 1 };   /* difficulty: CPU level 0..7 (0x4a587c); hc: handicap
+typedef struct { int fullscreen, vsync, music, sfx, rounds, round_secs, ringouts, rumble, difficulty, hc[2], speed, ring_guard, input_buffer, det[7], quick_cont, challenger, win_w, win_h, fs_w, fs_h, tex_dump, tex_hd, pad2; } Config;
+static Config g_cfg = { 0, 1, 6, 9, 3, 60, 1, 1, 4, { 3, 3 }, 1, 1, 4, { 1, 1, 1, 1, 2, 2, 1 }, 0, 1, 1280, 960, 0, 0, 0, 1, 0 };   /* difficulty: CPU level 0..7 (0x4a587c); hc: handicap
                                                                  * 0..7 (0x4a5878, shown 1..8; the original's default is 2) */
 /* game speed 1..3 (0x4a5899): PIT ticks per fight frame from 0x4a1cf0 (24850, 19880, 17890),
  * i.e. 48, 60 and 66.7 Hz */
@@ -191,14 +192,38 @@ static GLuint upload_indexed(const uint8_t *idx, int sw, int sh, const Rgb *pal,
 
 /* ---- texture export and replacement (HD pack) ----
  * The textures of the fighters, the floors and the backgrounds go through load_cmp_tex. With tex_dump (options.cfg, the launcher,
- * FX_TEXDUMP=1 or --export-textures) every one of them is written once as a 32-bit TGA to textures_dump\ next to fxfighter.exe
- * (an existing file is never overwritten). With tex_hd (default on) a file textures\<name>.tga (24/32 bit, plain or RLE, any size)
+ * FX_TEXDUMP=1 or --export-textures) every one of them is written once as a PNG to textures_dump\ next to fxfighter.exe
+ * (an existing file is never overwritten). With tex_hd (default on) a file textures\<name>.png (or .tga, 24/32 bit; up to 8192 x 8192)
  * next to fxfighter.exe or next to FIGHT.PAC is used instead of the original; the layout of the sheet must stay the same
  * (a fighter sheet is 4 x 4 tiles of 64 x 64), because the models' UVs fit it. */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#ifndef __clang__
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+#endif
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_PNG
+#define STBI_NO_GIF
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 static char g_pac_dir[1024];
 
 static void tex_exe_dir(char *out, size_t n)
 {
+#ifdef __ANDROID__
+    snprintf(out, n, "%s", g_pac_dir);           /* the program has no folder of its own */
+    return;
+#endif
     char *b = SDL_GetBasePath();
     snprintf(out, n, "%s", b ? b : "");
     if (b) SDL_free(b);
@@ -271,17 +296,6 @@ static uint8_t *tga_read(const char *path, int *ow, int *oh)
     return px;
 }
 
-static int tga_write(const char *path, const uint8_t *rgba, int w, int h)
-{
-    FILE *f = fopen(path, "wb");
-    if (!f) return 0;
-    uint8_t hd[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, (uint8_t)w, (uint8_t)(w >> 8), (uint8_t)h, (uint8_t)(h >> 8), 32, 0x28 };
-    fwrite(hd, 1, 18, f);
-    for (size_t i = 0; i < (size_t)w * h; i++) { uint8_t q[4] = { rgba[i*4+2], rgba[i*4+1], rgba[i*4], rgba[i*4+3] }; fwrite(q, 1, 4, f); }
-    fclose(f);
-    return 1;
-}
-
 #ifndef GL_GENERATE_MIPMAP
 #define GL_GENERATE_MIPMAP 0x8191
 #endif
@@ -290,8 +304,13 @@ static int tga_write(const char *path, const uint8_t *rgba, int w, int h)
 static GLuint upload_rgba(const uint8_t *src, int sw, int sh)
 {
     int w = next_pot(sw), h = next_pot(sh);
-    uint8_t *rgba = malloc((size_t)w * h * 4);
-    for (int y = 0; y < h; y++)
+    GLint max = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
+    if (max < 256) max = 2048;
+    while (w > max) w /= 2;                                  /* more than the graphics chip takes */
+    while (h > max) h /= 2;
+    uint8_t *rgba = w == sw && h == sh ? NULL : malloc((size_t)w * h * 4);
+    if (rgba) for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) memcpy(rgba + ((size_t)y * w + x) * 4, src + ((size_t)(y * sh / h) * sw + x * sw / w) * 4, 4);
     int mip = w > 256 || h > 256;
     GLuint t;
@@ -302,25 +321,27 @@ static GLuint upload_rgba(const uint8_t *src, int sw, int sh)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     if (mip) glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    if (rgba || (w == sw && h == sh)) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba ? rgba : src);
     free(rgba);
     return t;
 }
 
-/* textures\<base>.tga next to the exe or next to FIGHT.PAC, if the replacement is on */
+/* textures\<base>.png (or .tga) next to the exe or next to FIGHT.PAC, if the replacement is on */
 static GLuint tex_replacement(const char *base)
 {
     if (!g_cfg.tex_hd) return 0;
     char dirs[2][1024];
     tex_exe_dir(dirs[0], sizeof dirs[0]);
     snprintf(dirs[1], sizeof dirs[1], "%s", g_pac_dir);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {                            /* in each folder the PNG first */
         char p[2100];
-        snprintf(p, sizeof p, "%stextures/%s.tga", dirs[i], base);
+        int png = !(i & 1), w, h, n;
+        snprintf(p, sizeof p, "%stextures/%s.%s", dirs[i / 2], base, png ? "png" : "tga");
         if (!file_readable(p)) continue;
-        int w, h;
-        uint8_t *px = tga_read(p, &w, &h);
-        if (!px) { fprintf(stderr, "texture: cannot read %s (24/32 bit TGA expected)\n", p); continue; }
+        uint8_t *px = NULL;
+        if (!png) px = tga_read(p, &w, &h);
+        else if (stbi_info(p, &w, &h, &n) && w <= 8192 && h <= 8192) px = stbi_load(p, &w, &h, &n, 4);
+        if (!px) { fprintf(stderr, "texture: cannot read %s (PNG or 24/32 bit TGA up to 8192 x 8192 expected)\n", p); continue; }
         GLuint t = upload_rgba(px, w, h);
         free(px);
         printf("texture: using %s (%d x %d)\n", p, w, h);
@@ -329,19 +350,18 @@ static GLuint tex_replacement(const char *base)
     return 0;
 }
 
-/* palettised texture -> textures_dump\<base>.tga (not overwritten if it exists) */
+/* palettised texture -> textures_dump\<base>.png (not overwritten if it exists) */
 static int tex_dump_one(const char *dir, const char *base, const uint8_t *idx, int w, int h, const Rgb *pal)
 {
     char p[2200];
-    snprintf(p, sizeof p, "%s/%s.tga", dir, base);
+    snprintf(p, sizeof p, "%s/%s.png", dir, base);
     if (file_readable(p)) return 0;
-    uint8_t *rgba = malloc((size_t)w * h * 4);
-    for (size_t i = 0; i < (size_t)w * h; i++) {
-        Rgb c = pal[idx[i]];
-        rgba[i*4] = c.r; rgba[i*4+1] = c.g; rgba[i*4+2] = c.b; rgba[i*4+3] = 255;
-    }
-    int ok = tga_write(p, rgba, w, h);
-    free(rgba);
+    uint8_t *rgb = malloc((size_t)w * h * 3);
+    if (!rgb) return 0;
+    for (size_t i = 0; i < (size_t)w * h; i++) { Rgb c = pal[idx[i]]; rgb[i*3] = c.r; rgb[i*3+1] = c.g; rgb[i*3+2] = c.b; }
+    int ok = stbi_write_png(p, w, h, 3, rgb, w * 3) != 0;
+    free(rgb);
+    if (!ok) fprintf(stderr, "texture: cannot write %s\n", p);
     return ok;
 }
 
@@ -676,7 +696,11 @@ static int g_hl_ok = -1, g_hl_on;
 static void hl_set(int on, GLuint tex)
 {
     if (g_hl_ok < 0) {
+#ifdef FX_GLSHIM
+        g_active_tex = fx_glActiveTexture;
+#else
         g_active_tex = (ActiveTextureFn)SDL_GL_GetProcAddress("glActiveTexture");
+#endif
         if (!g_active_tex) g_active_tex = (ActiveTextureFn)SDL_GL_GetProcAddress("glActiveTextureARB");
         g_hl_ok = g_active_tex != NULL && getenv("FX_NOHIGHLIGHT") == NULL;
     }
@@ -1072,23 +1096,33 @@ typedef void (APIENTRY *RbStorageFn)(GLenum, GLenum, GLsizei, GLsizei);
 typedef void (APIENTRY *FbRbFn)(GLenum, GLenum, GLenum, GLuint);
 typedef GLenum (APIENTRY *FbStatusFn)(GLenum);
 static struct {
-    int tried, ok, w, h;
+    int tried, ok, w, h, tw, th;                /* tw x th: size of the texture */
     GLuint fb, tex, depth;
     GenFbFn gen_fb, gen_rb; BindFbFn bind_fb, bind_rb; FbTexFn fb_tex; RbStorageFn rb_storage; FbRbFn fb_rb; FbStatusFn status;
 } g_lr;
+
+static void *fb_proc(const char *name)
+{
+#ifdef __ANDROID__                              /* GLES 1.1: GL_OES_framebuffer_object; the plain names belong to GLES 2 */
+    char n[64]; snprintf(n, sizeof n, "%sOES", name);
+    return SDL_GL_GetProcAddress(n);
+#else
+    return SDL_GL_GetProcAddress(name);
+#endif
+}
 
 static int lowres_prepare(int w, int h)
 {
     if (!g_lr.tried) {
         g_lr.tried = 1;
-        g_lr.gen_fb = (GenFbFn)SDL_GL_GetProcAddress("glGenFramebuffers");
-        g_lr.bind_fb = (BindFbFn)SDL_GL_GetProcAddress("glBindFramebuffer");
-        g_lr.fb_tex = (FbTexFn)SDL_GL_GetProcAddress("glFramebufferTexture2D");
-        g_lr.gen_rb = (GenFbFn)SDL_GL_GetProcAddress("glGenRenderbuffers");
-        g_lr.bind_rb = (BindFbFn)SDL_GL_GetProcAddress("glBindRenderbuffer");
-        g_lr.rb_storage = (RbStorageFn)SDL_GL_GetProcAddress("glRenderbufferStorage");
-        g_lr.fb_rb = (FbRbFn)SDL_GL_GetProcAddress("glFramebufferRenderbuffer");
-        g_lr.status = (FbStatusFn)SDL_GL_GetProcAddress("glCheckFramebufferStatus");
+        g_lr.gen_fb = (GenFbFn)fb_proc("glGenFramebuffers");
+        g_lr.bind_fb = (BindFbFn)fb_proc("glBindFramebuffer");
+        g_lr.fb_tex = (FbTexFn)fb_proc("glFramebufferTexture2D");
+        g_lr.gen_rb = (GenFbFn)fb_proc("glGenRenderbuffers");
+        g_lr.bind_rb = (BindFbFn)fb_proc("glBindRenderbuffer");
+        g_lr.rb_storage = (RbStorageFn)fb_proc("glRenderbufferStorage");
+        g_lr.fb_rb = (FbRbFn)fb_proc("glFramebufferRenderbuffer");
+        g_lr.status = (FbStatusFn)fb_proc("glCheckFramebufferStatus");
         g_lr.ok = g_lr.gen_fb && g_lr.bind_fb && g_lr.fb_tex && g_lr.gen_rb && g_lr.bind_rb && g_lr.rb_storage && g_lr.fb_rb && g_lr.status;
         if (g_lr.ok) { g_lr.gen_fb(1, &g_lr.fb); glGenTextures(1, &g_lr.tex); g_lr.gen_rb(1, &g_lr.depth); }
         else printf("low resolution: framebuffer objects are not available, drawing at the full size\n");
@@ -1097,18 +1131,27 @@ static int lowres_prepare(int w, int h)
     if (g_lr.w != w || g_lr.h != h) {
         GLint old; glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
         glBindTexture(GL_TEXTURE_2D, g_lr.tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+#ifdef FX_GLSHIM
+        g_lr.tw = next_pot(w); g_lr.th = next_pot(h);      /* GLES 1.1 only promises powers of two */
+#else
+        g_lr.tw = w; g_lr.th = h;
+#endif
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_lr.tw, g_lr.th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_2D, (GLuint)old);
         g_lr.bind_rb(0x8D41 /* GL_RENDERBUFFER */, g_lr.depth);
-        g_lr.rb_storage(0x8D41, GL_DEPTH_COMPONENT24, w, h);
+        g_lr.rb_storage(0x8D41, GL_DEPTH_COMPONENT24, g_lr.tw, g_lr.th);
         g_lr.bind_fb(0x8D40 /* GL_FRAMEBUFFER */, g_lr.fb);
         g_lr.fb_tex(0x8D40, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, GL_TEXTURE_2D, g_lr.tex, 0);
         g_lr.fb_rb(0x8D40, 0x8D00 /* GL_DEPTH_ATTACHMENT */, 0x8D41, g_lr.depth);
         GLenum st = g_lr.status(0x8D40);
+        if (st != 0x8CD5) {                             /* no 24-bit depth buffers */
+            g_lr.rb_storage(0x8D41, GL_DEPTH_COMPONENT16, g_lr.tw, g_lr.th);
+            st = g_lr.status(0x8D40);
+        }
         g_lr.bind_fb(0x8D40, 0);
         if (st != 0x8CD5 /* GL_FRAMEBUFFER_COMPLETE */) { printf("low resolution: framebuffer incomplete (0x%x)\n", st); g_lr.ok = 0; return 0; }
         g_lr.w = w; g_lr.h = h;
@@ -1123,6 +1166,7 @@ static void render_frame(int w, int h)
     if (!rw || !rh || rw >= w || rh >= h || !lowres_prepare(rw, rh)) { render(w, h); return; }
     g_lr.bind_fb(0x8D40, g_lr.fb);
     render(rw, rh);
+    fx_gl_flush();
     g_lr.bind_fb(0x8D40, 0);
     float s = (float)w / rw < (float)h / rh ? (float)w / rw : (float)h / rh;     /* fit, same shape */
     int dw = (int)(rw * s), dh = (int)(rh * s), dx = (w - dw) / 2, dy = (h - dh) / 2;
@@ -1142,11 +1186,13 @@ static void render_frame(int w, int h)
     glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
     glColor4f(1, 1, 1, 1);
     glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex2f(-1, -1);
-    glTexCoord2f(1, 0); glVertex2f(1, -1);
-    glTexCoord2f(1, 1); glVertex2f(1, 1);
-    glTexCoord2f(0, 1); glVertex2f(-1, 1);
+    float u1 = (float)rw / (float)g_lr.tw, v1 = (float)rh / (float)g_lr.th;
+    glTexCoord2f(0, 0);   glVertex2f(-1, -1);
+    glTexCoord2f(u1, 0);  glVertex2f(1, -1);
+    glTexCoord2f(u1, v1); glVertex2f(1, 1);
+    glTexCoord2f(0, v1);  glVertex2f(-1, 1);
     glEnd();
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);     /* the Android layer does not save it */
     glMatrixMode(GL_PROJECTION); glPopMatrix();
     glMatrixMode(GL_MODELVIEW); glPopMatrix();
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -1370,7 +1416,7 @@ static void read_input(void)
     for (int i = 0; i < 2; i++) {
         Player *p = &g_fight.p[i];
         if (p->cpu) { g_tap[i] = 0; continue; }
-        unsigned in = 0, tap = g_tap[i];
+        unsigned in = 0, tap = g_tap[i] | (i == 0 ? touch_take() : 0);
         g_tap[i] = 0;
         int down[6];
         for (int j = 0; j < 6; j++) down[j] = ks[keys[i][j]] || ((tap >> j) & 1);
@@ -1411,12 +1457,14 @@ static void pad_added(int device)
     SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(device);
     for (int i = 0; i < 2; i++)
         if (g_pad[i] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[i])) == id) return;
-    for (int i = 0; i < 2; i++)
+    for (int n = 0; n < 2; n++) {
+        int i = n ^ g_cfg.pad2;                  /* pad_player2: the first controller is player 2 (player 1: touch or keyboard) */
         if (!g_pad[i]) {
             g_pad[i] = SDL_GameControllerOpen(device);
             if (g_pad[i]) printf("controller %d: %s\n", i + 1, SDL_GameControllerName(g_pad[i]));
             return;
         }
+    }
 }
 
 static void pad_removed(SDL_JoystickID id)
@@ -1529,6 +1577,7 @@ static void cfg_load(void)
         else if (!strcmp(k, "challenger")) g_cfg.challenger = v != 0;
         else if (!strcmp(k, "tex_dump")) g_cfg.tex_dump = v != 0;
         else if (!strcmp(k, "tex_hd")) g_cfg.tex_hd = v != 0;
+        else if (!strcmp(k, "pad_player2")) g_cfg.pad2 = v != 0;
         else if (!strcmp(k, "window_w")) g_cfg.win_w = v < 320 ? 320 : v > 16384 ? 16384 : v;
         else if (!strcmp(k, "window_h")) g_cfg.win_h = v < 200 ? 200 : v > 16384 ? 16384 : v;
         else if (!strcmp(k, "fullscreen_w")) g_cfg.fs_w = v < 0 ? 0 : v > 16384 ? 16384 : v;
@@ -1558,7 +1607,7 @@ static void cfg_save(void)
     fprintf(f, "quick_continue=%d\n", g_cfg.quick_cont);
     fprintf(f, "challenger=%d\n", g_cfg.challenger);
     fprintf(f, "window_w=%d\nwindow_h=%d\nfullscreen_w=%d\nfullscreen_h=%d\n", g_cfg.win_w, g_cfg.win_h, g_cfg.fs_w, g_cfg.fs_h);
-    fprintf(f, "tex_dump=%d\ntex_hd=%d\n", g_cfg.tex_dump, g_cfg.tex_hd);
+    fprintf(f, "tex_dump=%d\ntex_hd=%d\npad_player2=%d\n", g_cfg.tex_dump, g_cfg.tex_hd, g_cfg.pad2);
     for (int i = 0; i < 12; i++) fprintf(f, "key%d=%d\n", i + 1, g_keys[i]);
     fclose(f);
     g_cfg_dirty = 0;
@@ -1575,6 +1624,13 @@ static int res_display(void) { int d = g_win ? SDL_GetWindowDisplayIndex(g_win) 
 static void res_apply(void)
 {
     if (!g_win || getenv("FX_AUTOTEST")) return;
+#ifdef __ANDROID__                              /* always the whole screen; a smaller resolution is drawn scaled up */
+    g_lowres_w = g_cfg.fs_w > 0 && g_cfg.fs_h > 0 ? g_cfg.fs_w : 0;
+    g_lowres_h = g_lowres_w ? g_cfg.fs_h : 0;
+    g_cfg.fullscreen = 1;
+    if (!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP)) SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    return;
+#endif
     Uint32 cur = SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP;     /* 0, FULLSCREEN or FULLSCREEN_DESKTOP */
     int exclusive = g_cfg.fullscreen && g_cfg.fs_w > 0 && g_cfg.fs_h > 0;
     if (g_cfg.fullscreen) {
@@ -3002,6 +3058,11 @@ static int fe_tick(void)
         if (FE_KD(keys[p][4])) b |= IN_PUNCH;
         if (FE_KD(keys[p][5])) b |= IN_KICK;
         if (p == 0 && (FE_KD(SDL_SCANCODE_SPACE) || FE_KD(SDL_SCANCODE_RETURN) || FE_KD(SDL_SCANCODE_KP_ENTER))) b |= IN_PUNCH;
+        if (p == 0) {                                           /* Android: the on-screen buttons */
+            unsigned t = touch_take();
+            b |= (t & 1 ? IN_BACK : 0) | (t & 2 ? IN_FWD : 0) | (t & 4 ? IN_UP : 0) | (t & 8 ? IN_DOWN : 0) |
+                 (t & 16 ? IN_PUNCH : 0) | (t & 32 ? IN_KICK : 0);
+        }
         SDL_GameController *gc = g_pad[p];
         if (gc) {
             int ax = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX);
@@ -3074,6 +3135,9 @@ static int screenshot_mode(const char *path, SDL_Window *win)
 
 int main(int argc, char **argv)
 {
+#ifdef __ANDROID__
+    android_args(&argc, argv);
+#endif
     if (!try_open_pac(argc, argv)) {
         fprintf(stderr, "FIGHT.PAC not found. Usage: fxfighter [path/to/FIGHT.PAC]\n");
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FX Fighter", "FIGHT.PAC not found.\nPut fxfighter next to FIGHT.PAC or pass its path.", NULL);
@@ -3083,6 +3147,11 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--export-textures")) { dump_all_textures(); return 0; }     /* write textures_dump\ and quit (launcher button) */
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+#ifdef __ANDROID__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#endif
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
@@ -3220,6 +3289,14 @@ int main(int argc, char **argv)
     int running = 1, dragging = 0, title_cnt = 0;
     if (!getenv("FX_AUTOTEST") && !shot) SDL_RaiseWindow(win);   /* loading is done: make sure the game has the focus */
     while (running) {
+#ifdef __ANDROID__
+        {   /* a video, the credits or the demo: a touch anywhere skips it (TouchPad sends Space) */
+            int cinema = g_state == ST_VIDEO || g_state == ST_CREDITS || (g_state == ST_FIGHT && g_fe_mode == 0);
+            int cpu_match = g_state == ST_FIGHT && g_tour && g_fight.p[0].cpu && g_fight.p[1].cpu;
+            g_fx_state = cinema ? FXS_CINEMA : g_state == ST_FIGHT ? FXS_FIGHT | (g_fight_paused ? FXS_PAUSED : 0) : 0;
+            if ((cinema || cpu_match) && (touch_take() & 0x30) && cpu_match && !g_fight_paused) push_key(SDLK_SPACE);
+        }
+#endif
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = 0;
@@ -3252,6 +3329,9 @@ int main(int argc, char **argv)
                 if (g_state == ST_CREDITS) { if (k == SDLK_ESCAPE || k == SDLK_SPACE) g_cr.abort = 1; continue; }
                 if (g_state == ST_FIGHT && g_fe_mode == 0) { fe_enter(); continue; }   /* any key ends the demo */
                 if (g_state == ST_FIGHT && g_tour && g_fight.p[0].cpu && g_fight.p[1].cpu && k != SDLK_ESCAPE &&
+#ifdef __ANDROID__
+                    k != SDLK_PAUSE &&          /* the pause menu must not skip it */
+#endif
                     !getenv("FX_AUTOTEST")) {           /* 0x445874: a CPU match is skipped, random winner */
                     g_match_over_t = 0;
                     tour_result(rand() & 1);
