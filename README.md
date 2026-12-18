@@ -1,6 +1,6 @@
-# FX Fighter Turbo – open port (C11 + SDL2 + OpenGL)
+# Open Fighter Turbo – open port (C11 + SDL2 + OpenGL)
 
-A native, cross-platform rewrite of the 1996 Windows fighting game **FX Fighter Turbo**. It is new C code that reads the data of the
+A native, cross-platform rewrite of the 1996 Windows fighting game **FX Fighter Turbo**, called **Open Fighter Turbo**. It is new C code that reads the data of the
 **original game** (`FIGHT.PAC`). It does not run or emulate the original executable.
 It builds on Windows 10/11, Linux, macOS and Android.
 
@@ -30,15 +30,19 @@ Your own copy of the original game is needed. Put the files below in the folder 
   Copy them from the CD with `tools/rip_video.py` (Python 3 only; it writes `*.brp`, `*.clt` and `*.pal` files, see [Videos](#videos)).
   The program looks for each video in: `video/` next to the executable, `../video/` relative to the executable, `port/video/` and `video/` next to
   `FIGHT.PAC`, and `FIGHT/VIDEO/` next to `FIGHT.PAC` (the installed game's own folder). A video that is not found is skipped and the game goes on.
-- Settings and high scores are written to the per-user folder returned by SDL: on Windows `%APPDATA%\FXFighter\Turbo\`
-  (`options.cfg`, `hiscores.dat`); on Linux and macOS the SDL equivalent (normally `~/.local/share/FXFighter/Turbo/` and
-  `~/Library/Application Support/FXFighter/Turbo/`). The environment variable `FX_PREFDIR=<folder>` redirects both files (used by the tests).
+- Settings are in `fxfighter.ini` next to the executable (one file for the game and the launcher; on Android in the app's files folder).
+  An `options.cfg` of an older version (`%APPDATA%\FXFighter\Turbo\`) is taken over the first time. The high scores (`hiscores.dat`) are in the
+  per-user folder returned by SDL: on Windows `%APPDATA%\FXFighter\Turbo\`, on Linux and macOS normally `~/.local/share/FXFighter/Turbo/` and
+  `~/Library/Application Support/FXFighter/Turbo/`. The environment variable `FX_PREFDIR=<folder>` redirects both files (used by the tests).
 
 Example layout of a working folder (Windows):
 ```
 FXFighter/
-  fxfighter.exe
+  fxfighter.exe     (the game and its launcher)
   SDL2.dll
+  manual.html       (the manual, English and Hungarian)
+  lang/             (translations: hu.txt for the launcher, game/hu.txt for the game)
+  data/             (the launcher's pictures)
   FIGHT.PAC         (from the original game)
   FIGHT.EXE         (from the original game)
   music/            (optional)
@@ -48,29 +52,46 @@ FXFighter/
 ```
 
 **Windows builds.** The repository contains no binaries. The GitHub Actions workflow `.github/workflows/build.yml` builds the Windows version;
-its artifact (or the release zip) contains `fxfighter.exe` and `SDL2.dll`. Unpack them next to your game files as shown above. You can also
+its artifact (or the release zip) contains `fxfighter.exe`, `SDL2.dll`, the manual, the languages and the launcher's pictures. Unpack them next to your game files as shown above. You can also
 [build it yourself](#building).
 
 ## Launcher
-`fxfighter-launcher.exe` (Windows, next to `fxfighter.exe`) is a small settings window, so nobody has to edit `options.cfg` by hand. It opens in the
-middle of the desktop and has four tabs: **Display and sound** (fullscreen, vsync, window size, fullscreen resolution, music and effects volume),
-**Gameplay** (rounds, round time, CPU difficulty, game speed, handicaps, ring-outs, ring guard, challenger, quick CONTINUE, rumble, input buffer),
-**Controls** (click a key button, then press the new key) and **Detail** (textures, shading, floor, background).
-`FIGHT.PAC` is found automatically (next to the launcher, one or two folders up) or chosen with **Browse ...**; the status line shows whether
-`FIGHT.EXE`, the music and the videos are found. **Save** writes `options.cfg`, **Play** saves and starts the game with the chosen `FIGHT.PAC`.
-Settings the launcher does not show are kept as they are, so it works together with the in-game menus and hotkeys.
-**Auto start:** if you do not touch the mouse or the keyboard, the launcher presses Play by itself after 10 seconds; the countdown is shown on
-the Play button, and any input (moving the mouse, a key or a click) stops it. The delay is set next to the buttons (Off, 3 ... 60 seconds) and
-saved in `launcher.cfg` (`autostart=N`, in the same folder as `options.cfg`). The launcher comes to the front when it starts.
+`fxfighter.exe` started on its own shows the launcher first (the same exe; `--play` skips it, so do the test options). It opens in the middle of the
+desktop, in front, and has these pages:
+- **Display:** window or fullscreen, resolution, render resolution (100 / 75 / 50 / 35 %), vsync, FPS display, antialiasing, smooth textures and
+  the game's own detail switches.
+- **Sound:** music and effects volume. **Keyboard and mouse:** the keys of both players (click a key, then press the new one).
+- **Controller:** the buttons for punch, kick, pause, back and menu (click, then press the controller button), rumble, which controller is which player.
+- **Match:** rounds, round time, difficulty, game speed, handicaps, ring-outs, ring guard, challenger, quick CONTINUE, input buffer.
+- **Game:** the cheat (no damage to human players), the intro videos, auto start, **target FPS** with **Tune the settings** (short measurements
+  find the best-looking settings that keep the target, save them and show the result), **Original** (turns every addition of the port off),
+  **Reset everything**, **Run the benchmark** (always the same CPU-vs-CPU fight without a frame limit; average and slowest 1 %, also written to
+  `benchmark.txt`), the screenshots folder and the manual.
+- **Language:** the language of the launcher and the game (default: the system's, English if there is no translation), **Add a language** (the
+  system's first, then every ISO 639-1 language: writes both text files with the known translations and switches to it), saving the launcher's
+  or the game's texts for translating, and loading a translated file. Text files: `lang\<code>.txt` (launcher) and `lang\game\<code>.txt` (game),
+  UTF-8, `English => translation` lines; what is missing stays English.
+- **Game files:** import the game from your own copy: the CD image (ISO, BIN/CUE: the CD audio tracks become the music), a ZIP file, a folder or the
+  files. It finds `FIGHT.PAC` and `FIGHT.EXE` (also inside the installer's `WINFIGHT.Z`), the videos and the music, checks them and says clearly what
+  is missing. Texture export and HD textures are here too.
+
+**Auto start:** without any input the launcher presses Play by itself after 10 seconds (Off, 3 ... 60 seconds); the countdown is on the Play
+button, and any input stops it. The manual (`manual.html`, also opened from the launcher) describes everything in detail.
+
+In the game: **Ctrl+F11** FPS display, **F12** screenshot (PNG in `screenshots\`), **F11** / Alt+Enter fullscreen. The messages and the FPS are
+drawn with the system's font (Segoe UI on Windows, Roboto on Android).
+
+The launcher's pictures and the icon are the port's own drawings, made by `tools/make_art.py` (`art/`); nothing of the original game is in them.
 
 ## Android
-The game also runs on Android 6.0+ phones, with on-screen buttons or a controller. The APK contains no game data: copy your own `FIGHT.PAC` and
+The game also runs on Android 7.0+ phones, with on-screen buttons or a controller. The APK contains no game data: copy your own `FIGHT.PAC` and
 `FIGHT.EXE` (and the `music` and `video` folders, if you have them) to the phone, as a folder or a ZIP file, and choose **Import game files**.
-The launcher has the same settings as the Windows one. Building, the buttons and details: [docs/ANDROID.md](docs/ANDROID.md).
+The launcher has the same settings as the Windows one, plus the touch controls; during a game a small button at the top right opens a menu
+(FPS, render resolution, volume, the touch buttons). Building, the buttons and details: [docs/ANDROID.md](docs/ANDROID.md).
 
 ## Custom textures
 The textures of the fighters (both costumes), the floors and the backgrounds can be exported and replaced, so you can make your own or a high
-resolution pack. In the launcher, **Detail > Textures**:
+resolution pack. In the launcher, **Game files**:
 - **Export the original textures at every start** (`tex_dump=1`) writes every one of them once as a PNG to `textures_dump\` next to
   `fxfighter.exe` (60 files: `f4.png` = Jake, `f4b.png` = his second costume, `floor_h3.png` / `floor_m3.png` = floor, `pic3.png` = background). An
   existing file is never overwritten. **Export textures now** (or `fxfighter.exe FIGHT.PAC --export-textures`) does it once and opens the folder.
@@ -133,7 +154,7 @@ The original sprite effects (`fight/sfx/*.slb`) are shown too: block sparks, blo
 in the water arena, the teleport at the start of a match. Network play was deliberately left out.
 
 During a fight F1–F4 toggle the two fighters' textures and shading, F5 the floor texture (off / on / perspective), F6 the background.
-The floor detail (`detail6` in `options.cfg`, 0–2) takes effect when an arena is loaded; at 0, as in the original, there is no floor model
+The floor detail (`detail6` in `fxfighter.ini`, 0–2) takes effect when an arena is loaded; at 0, as in the original, there is no floor model
 and therefore no ring-out.
 
 **Gamepad:** Xbox, PlayStation and other SDL-compatible controllers; they can be connected during a game. The first controller belongs to player 1,
@@ -144,7 +165,7 @@ In the menus: d-pad or left stick = move, A / X / Start = select, Y = kick, B / 
 
 **Settings:** round time, number of rounds, difficulty, game speed (48 / 60 / 66.7 frames/s; the round clock runs in real time), handicap,
 volumes and keys are set in the OPTIONS part of the 3D menu.
-Everything else is only in `options.cfg`:
+The launcher sets the rest; in `fxfighter.ini`:
 - **Resolution:** `window_w` / `window_h` (size of the window, default 1280 x 960, down to 320 x 200) and `fullscreen_w` / `fullscreen_h`
   (fullscreen resolution; `0` / `0` = borderless fullscreen at the desktop resolution, the default). A resolution the display supports switches
   the display to it; a lower one it does not have (320 x 200, 320 x 240, 400 x 300, 512 x 384, 640 x 400, 640 x 480) is drawn at that size and
@@ -160,8 +181,8 @@ Everything else is only in `options.cfg`:
   at the very end of a move is not lost (in the original it was). 0 = the original behavior. It affects human players only.
 - `challenger` (default 1): the challenger can join a running 1-player match (see above); 0 = off.
 
-The settings are saved by the program (on Windows: `%APPDATA%\FXFighter\Turbo\options.cfg`); the 3D menus use the same file.
-The high-score table is in the same folder (`hiscores.dat`).
+The settings are saved in `fxfighter.ini` next to the program; the 3D menus and the launcher use the same file.
+The high-score table (`hiscores.dat`) is in the per-user folder (see above).
 
 **Fight** (default keys)
 

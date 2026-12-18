@@ -1,0 +1,263 @@
+# texts: launcher
+# Open Fighter Turbo - a launcher magyar szövegei (PC és Android). UTF-8, egy sor: angol szöveg => fordítás
+language => Magyar
+
+# Képernyő
+Display => Képernyő
+Mode => Mód
+F11 or Alt+Enter switches in the game. => A játékban F11 vagy Alt+Enter vált.
+Window => Ablak
+Fullscreen => Teljes képernyő
+Resolution => Felbontás
+Window: its size. Fullscreen: the desktop resolution is borderless; a low one is drawn small and scaled up. In the game: F9 / Shift+F9. => Ablakban a mérete. Teljes képernyőn az asztali felbontás keret nélküli; egy alacsony felbontást kicsiben rajzol, és felnagyítja. A játékban: F9 / Shift+F9.
+Render resolution => Rajzolási felbontás
+Lower is faster: the picture is drawn smaller and scaled up smoothly. => Kisebb = gyorsabb: a képet kisebben rajzolja, és simán felnagyítja.
+Vertical sync => Függőleges szinkron
+Waits for the screen: no tearing. => Megvárja a kijelzőt: nincs képszakadás.
+Show FPS => FPS kijelzése
+Frames per second in the corner. In the game: Ctrl+F11. => Képkocka/másodperc a sarokban. A játékban: Ctrl+F11.
+Antialiasing => Élsimítás
+Smooth edges (4x). The original had none. => Sima élek (4x). Az eredetiben nem volt.
+Smooth textures => Simított textúrák
+Bilinear filtering. Off: the original's sharp texels. => Bilineáris szűrés. Kikapcsolva: az eredeti éles texelei.
+Player 1 textures => 1. játékos textúrái
+The game's own detail switches (its DETAIL menu). In a fight: F1 / F2 / F3 / F4. => A játék saját részletességi kapcsolói (a DETAIL menüje). Harc közben: F1 / F2 / F3 / F4.
+Player 1 smooth shading => 1. játékos sima árnyalás
+Gouraud shading; off: flat. => Gouraud-árnyalás; kikapcsolva: lapos.
+Player 2 textures => 2. játékos textúrái
+Player 2 smooth shading => 2. játékos sima árnyalás
+Floor texture => Padló textúrája
+In a fight: F5. => Harc közben: F5.
+Floor detail => Padló részletessége
+None: no floor model and no ring-outs, as in the original. => Nincs: nincs padlómodell és nincs kiesés a ringből, mint az eredetiben.
+Background => Háttér
+The panorama behind the arena. In a fight: F6. => A körkép az aréna mögött. Harc közben: F6.
+Perspective => Perspektivikus
+On => Be
+Off => Ki
+None => Nincs
+Medium => Közepes
+High => Magas
+Desktop resolution => Asztali felbontás
+100% => 100%
+
+# Hang
+Sound => Hang
+Music => Zene
+The CD music (music\trackNN.ogg, .mp3 or .wav). In the game: - / +, M on / off. => A CD zenéje (music\trackNN.ogg, .mp3 vagy .wav). A játékban: - / +, M be / ki.
+Sound effects => Hangeffektek
+In the game: X on / off. => A játékban: X be / ki.
+
+# Billentyűk és egér
+Keyboard and mouse => Billentyűk és egér
+P1 forward => 1. előre
+Click, then press a key. Forward and back are seen from the player's starting side (player 1 starts on the left). => Kattints, majd nyomj meg egy billentyűt. Az előre és a hátra a játékos kezdő oldaláról értendő (az 1. játékos balról indul).
+P2 forward => 2. előre
+P1 back => 1. hátra
+P2 back => 2. hátra
+P1 jump => 1. ugrás
+P2 jump => 2. ugrás
+P1 duck => 1. guggolás
+P2 duck => 2. guggolás
+P1 punch => 1. ütés
+P2 punch => 2. ütés
+P1 kick => 1. rúgás
+P2 kick => 2. rúgás
+F11: fullscreen, Ctrl+F11: FPS => F11: teljes képernyő, Ctrl+F11: FPS
+F9 / Shift+F9: resolution, F12: screenshot => F9 / Shift+F9: felbontás, F12: képmentés
+P or Pause: pause, Esc: back => P vagy Pause: szünet, Esc: vissza
+Mouse: drag turns the camera, wheel: zoom => Egér: húzással forgatja a kamerát, görgő: közelítés
+press a key => nyomj egy billentyűt
+Press the key. Esc leaves it as it was. => Nyomd meg a billentyűt. Az Esc változatlanul hagyja.
+
+# Kontroller
+Controller => Kontroller
+Punch => Ütés
+Click (A), then press the button. Right click: one more button for the same action. => Kattints (A), majd nyomd meg a gombot. Jobb kattintás: még egy gomb ugyanarra.
+Kick => Rúgás
+Pause => Szünet
+Back (Esc) => Vissza (Esc)
+Rumble => Rezgés
+The controller shakes when its fighter is hit. => A kontroller megrezzen, ha a harcosát találat éri.
+First controller is player 2 => Az első kontroller a 2. játékosé
+Player 1 plays on the keyboard. => Az 1. játékos billentyűzettel játszik.
+Moving: d-pad or left stick. In the menus: A = OK, B = back, Start = OK. => Mozgás: d-pad vagy bal kar. A menükben: A = OK, B = vissza, Start = OK.
+No controller found (it can be connected at any time) => Nincs kontroller (bármikor csatlakoztatható)
+Connected => Csatlakoztatva
+press a button => nyomj egy gombot
+Press the controller button. Esc leaves it as it was. => Nyomd meg a kontroller gombját. Az Esc változatlanul hagyja.
+
+# Mérkőzés
+Match => Mérkőzés
+Rounds to win a match => Menetek száma
+1, best of 3 or best of 5. => 1, háromból kettő vagy ötből három.
+Round time => Menet ideje
+No limit => Korlátlan
+CPU difficulty => Gép nehézsége
+0 (easiest) => 0 (legkönnyebb)
+4 (default) => 4 (alap)
+7 (hardest) => 7 (legnehezebb)
+Game speed => Játék sebessége
+48 Hz (original) => 48 Hz (eredeti)
+Handicap, player 1 => Előny, 1. játékos
+Two human players: how much damage the hits do. => Két emberi játékosnál: mekkorát sebeznek a találatok.
+Handicap, player 2 => Előny, 2. játékos
+Ring-outs => Kiesés a ringből
+A fighter who falls out of the ring loses the round. => Aki kiesik a ringből, elveszti a menetet.
+Quick CONTINUE => Gyors FOLYTATÁS
+An instant rematch after a lost match (the original's option). => Azonnali visszavágó elvesztett meccs után (az eredeti beállítása).
+Ring guard => Ringvédelem
+The port's: a human's own moves do not take him out of the ring. => A porté: az emberi játékos saját mozdulatai nem viszik ki a ringből.
+Challenger can join => Kihívó beszállhat
+The port's: player 2 presses Start (or punch) to join a 1-player game. => A porté: a 2. játékos a Starttal (vagy ütéssel) beszállhat egy egyjátékos meccsbe.
+Input buffer (ticks) => Bemeneti puffer (ütem)
+The port's: a press too early still counts for this long. 0 = the original. => A porté: a túl korai gombnyomás ennyi ideig még számít. 0 = az eredeti.
+0 (original) => 0 (eredeti)
+Hidden fighter => Rejtett harcos
+The port's: Jerzan, unfinished in the original. Hold kick on Magnon and press punch. => A porté: Jerzan, aki az eredetiben befejezetlen maradt. Magnonon tartsd lenyomva a rúgást, és nyomj ütést.
+
+# Játék
+Game => Játék
+Cheat: no damage => Csalás: nincs sebződés
+Human fighters lose no health. => Az emberi harcosok nem veszítenek életerőt.
+Intro videos => Bevezető videók
+The logos and the intro at the start (any key skips them). => A logók és a bevezető induláskor (bármelyik billentyű átugorja).
+Start by itself after (s) => Magától indul ennyi után (mp)
+Seconds without any input. => Ennyi másodperc után, ha nincs bevitel.
+Target FPS => Cél-FPS
+What the button below aims at. The fight itself runs at 48 ticks per second; the picture can be smoother. => Az alatta lévő gomb ezt célozza. Maga a harc másodpercenként 48 ütemben fut; a kép lehet simább.
+Tune the settings to it => Beállítások hozzáigazítása
+Tries the render resolution, antialiasing and details from the finest down and keeps the first that holds the target. => Végigpróbálja a rajzolási felbontást, az élsimítást és a részletességet a legszebbtől lefelé, és az elsőt tartja meg, amelyik tartja a célt.
+Original => Eredeti
+Switches every addition off: antialiasing, smooth and HD textures, the port's rules, cheat, FPS. => Minden kiegészítést kikapcsol: élsimítás, simított és HD textúrák, a port szabályai, csalás, FPS.
+Reset all settings => Minden alapra
+Everything back to its default, the keys and buttons too. => Minden vissza alapra, a billentyűk és gombok is.
+Run benchmark => Benchmark futtatása
+The same fight at full speed, with the display settings chosen here. => Mindig ugyanaz a harc teljes sebességgel, az itt választott képbeállításokkal.
+Open screenshots folder => Képmentések mappája
+F12 in the game saves the picture there. => A játékban az F12 ide menti a képet.
+Open the manual => Leírás megnyitása
+All the keys, the additions and how to switch them off (manual.html). => Minden billentyű, a kiegészítések és a kikapcsolásuk (manual.html).
+The benchmark has not been run yet => A benchmark még nem futott
+Last benchmark => Utolsó benchmark
+Benchmark is running ... => Fut a benchmark ...
+Measuring the settings ... => A beállítások mérése ...
+Set => Beállítva
+The target cannot be reached; the fastest is set => A cél nem érhető el; a leggyorsabb van beállítva
+Full resolution, antialiasing, all details => Teljes felbontás, élsimítás, minden részlet
+Full resolution, all details => Teljes felbontás, minden részlet
+75% resolution => 75%-os felbontás
+50% resolution => 50%-os felbontás
+50% resolution, simpler floor => 50%-os felbontás, egyszerűbb padló
+50% resolution, flat shading => 50%-os felbontás, lapos árnyalás
+35% resolution, lowest details => 35%-os felbontás, legkevesebb részlet
+Original settings: every addition is switched off => Eredeti beállítások: minden kiegészítés kikapcsolva
+Set everything back to its default, the keys and controller buttons too? => Minden visszaálljon alapra, a billentyűk és a kontrollergombok is?
+
+# Nyelv
+Language => Nyelv
+Language of the launcher and of the game. => A launcher és a játék nyelve.
+Add a language => Nyelv hozzáadása
+The Windows language is the first choice. Both text files are written to the lang folder, ready to translate. => Az első a Windows nyelve. Mindkét szövegfájl a lang mappába kerül, fordításra készen.
+Save the launcher's texts => A launcher szövegeinek mentése
+All the texts of this window, for translating. => Ennek az ablaknak minden szövege, fordításhoz.
+Save the game's texts => A játék szövegeinek mentése
+The messages of the game and the credits, for translating. The menus are pictures. => A játék üzenetei és a stáblista, fordításhoz. A menük képek.
+Load a translated file => Lefordított fájl betöltése
+Its name tells the language: de-launcher.txt, de-game.txt. => A neve adja meg a nyelvet: de-launcher.txt, de-game.txt.
+System language => A rendszer nyelve
+Language added; its files are in the lang folder => Nyelv hozzáadva; a fájljai a lang mappában vannak
+Choose ... => Válassz ...
+Add this language and switch to it => Hozzáadod ezt a nyelvet, és átállsz rá
+The texts were saved. => A szövegek elmentve.
+The file could not be saved. => A fájlt nem sikerült menteni.
+The translation was loaded. => A fordítás betöltve.
+This is not a translation. The name of the file has to start with the code of the language (de-launcher.txt, de-game.txt). => Ez nem fordítás. A fájl nevének a nyelv kódjával kell kezdődnie (de-launcher.txt, de-game.txt).
+
+# Játékfájlok
+Game files => Játékfájlok
+Import from files (ZIP, CD image, FIGHT.PAC + FIGHT.EXE) => Importálás fájlokból (ZIP, CD-kép, FIGHT.PAC + FIGHT.EXE)
+Nothing of the game is included; your files are only read. A .cue / .bin image gives the CD music too. => A játékból semmi nincs mellékelve; a fájljaidat csak olvassa. Egy .cue / .bin képből a CD zenéje is bekerül.
+Import from a folder (the CD, or the installed game) => Importálás mappából (a CD vagy a telepített játék)
+FIGHT.PAC, FIGHT.EXE, the videos and the music are looked for in it. => Megkeresi benne a FIGHT.PAC-ot, a FIGHT.EXE-t, a videókat és a zenét.
+HD textures => HD textúrák
+textures\<name>.png (or .tga) instead of the game's own, where there is one. => textures\<név>.png (vagy .tga) a játék sajátja helyett, ahol van ilyen.
+Export at start => Kimentés induláskor
+The game's textures are written to textures_dump as PNG. => A játék textúrái PNG-ként a textures_dump mappába kerülnek.
+Export the textures now => Textúrák kimentése most
+To textures_dump (PNG). Edit them, then put them in textures with the same names. => A textures_dump mappába (PNG). Szerkeszd át őket, majd tedd a textures mappába ugyanazzal a névvel.
+Open the textures folder => A textures mappa megnyitása
+Where the replacements are read from. => Innen olvassa a cserekészleteket.
+The game's files are not here yet. Choose your own copy of FX Fighter Turbo: the CD, its image, a ZIP or the installed folder. => A játék fájljai még nincsenek itt. Válaszd ki a saját FX Fighter Turbo példányodat: a CD-t, a képét, egy ZIP-et vagy a telepített mappát.
+FIGHT.EXE is missing => Hiányzik a FIGHT.EXE
+music tracks => zenesáv
+videos => videó
+Reading the files ... (a CD image takes a minute) => A fájlok olvasása ... (egy CD-kép kb. egy perc)
+The game's files were imported => A játék fájljai importálva
+files => fájl
+, with the music of the CD => , a CD zenéjével
+FIGHT.PAC was not found in what you chose. It is on the game's CD (in WINFIGHT.Z) or in the folder of the installed game. => A kiválasztottakban nincs FIGHT.PAC. A játék CD-jén van (a WINFIGHT.Z-ben) vagy a telepített játék mappájában.
+FIGHT.PAC is damaged or it is not the one of FX Fighter Turbo. => A FIGHT.PAC sérült, vagy nem az FX Fighter Turbóé.
+FIGHT.EXE was not found: the menus need it. It is on the game's CD (in WINFIGHT.Z), next to FIGHT.PAC. => Nincs FIGHT.EXE: a menükhöz kell. A játék CD-jén van (a WINFIGHT.Z-ben), a FIGHT.PAC mellett.
+FIGHT.EXE is damaged. => A FIGHT.EXE sérült.
+Some files could not be written. => Néhány fájlt nem sikerült kiírni.
+
+# egyebek
+Play => Indítás
+PC, 1996 - open port => PC, 1996 - nyílt port
+Ready to play => Indulásra kész
+The game's files are missing: import them on the Game files page => Hiányoznak a játék fájljai: importáld őket a Játékfájlok oldalon
+FIGHT.EXE is missing (the menus need it): import it on the Game files page => Hiányzik a FIGHT.EXE (a menükhöz kell): importáld a Játékfájlok oldalon
+The game could not be started. => A játékot nem sikerült elindítani.
+
+# Android
+PC, 1996 - open Android port => PC, 1996 - nyílt Android-port
+Full => Teljes
+A low one is drawn small and scaled up with sharp pixels. => Egy alacsony felbontást kicsiben rajzol, és élesen felnagyít.
+The game's own detail switches (its DETAIL menu). => A játék saját részletességi kapcsolói (a DETAIL menüje).
+The panorama behind the arena. => A körkép az aréna mögött.
+Touch controls => Érintős irányítás
+Vibrate => Rezgés
+A short buzz when a button is pressed. => Rövid rezgés gombnyomáskor.
+Move and resize the buttons => A gombok áthelyezése és átméretezése
+Menu (in the game) => Menü (a játékban)
+Tap, then press the button. Hold your finger on it: one more button for the same action. Moving: d-pad or left stick. In the menus: A = OK, B = back. => Érintsd meg, majd nyomd meg a gombot. Ha rajta tartod az ujjad: még egy gomb ugyanarra. Mozgás: d-pad vagy bal kar. A menükben: A = OK, B = vissza.
+Player 1 plays with the touch buttons. => Az 1. játékos az érintős gombokkal játszik.
+99 s is the port's; the original has 30, 60, 90 and no limit. => A 99 mp a porté; az eredetiben 30, 60, 90 és korlátlan van.
+The logos and the intro at the start (a tap skips them). => A logók és a bevezető induláskor (egy érintés átugorja).
+The game's CD (its FIGHT folder and WINFIGHT.Z), a CD image (.iso, or the .bin with its .cue: the music too), a ZIP or the folder of the installed game. => A játék CD-je (a FIGHT mappája és a WINFIGHT.Z), egy CD-kép (.iso, vagy a .bin a .cue-val: a zene is), egy ZIP vagy a telepített játék mappája.
+textures/<name>.png (or .tga) instead of the game's own, where there is one. => textures/<név>.png (vagy .tga) a játék sajátja helyett, ahol van ilyen.
+Export the textures at every start => Textúrák kimentése minden induláskor
+The game's textures are written to textures_dump as PNG (Android/data/org.fxfighterport.turbo/files). => A játék textúrái PNG-ként a textures_dump mappába kerülnek (Android/data/org.fxfighterport.turbo/files).
+Import HD textures from a folder => HD textúrák importálása mappából
+Import HD textures from a ZIP file => HD textúrák importálása ZIP-ből
+Frames per second in the corner. => Képkocka/másodperc a sarokban.
+The render resolution, the FPS, the volumes and the touch buttons can be changed during the game too: the small button at the top right. => A rajzolási felbontás, az FPS, a hangerő és az érintős gombok játék közben is állíthatók: a jobb felső kis gombbal.
+The CD music (music/trackNN.ogg, .mp3 or .wav). => A CD zenéje (music/trackNN.ogg, .mp3 vagy .wav).
+Touch buttons => Érintős gombok
+Automatic: they disappear while a controller is used. Off: only the menu button stays. => Automatikus: kontroller használatakor eltűnnek. Ki: csak a menügomb marad.
+Automatic => Automatikus
+Always => Mindig
+Visibility of the buttons => A gombok láthatósága
+The benchmark was stopped before its end. => A benchmark a vége előtt leállt.
+Copying the game files => A játék fájljainak másolása
+Importing HD textures => HD textúrák importálása
+No PNG or TGA files were found there => Ott nincs PNG vagy TGA fájl
+Back to the game => Vissza a játékba
+Leave the match => Kilépés a meccsből
+Quit to the launcher => Vissza a launcherbe
+PUNCH => ÜTÉS
+KICK => RÚGÁS
+DRAG THE BUTTONS WHERE YOU WANT THEM => HÚZD A GOMBOKAT ODA, AHOVÁ SZERETNÉD
+- AND +: THE SIZE OF THE ONE TOUCHED LAST => - ÉS +: AZ UTOLJÁRA ÉRINTETT GOMB MÉRETE
+DEFAULT => ALAP
+DONE => KÉSZ
+Translate it: save the two lists, write the translations after the arrows, name the files after the language (de-launcher.txt, de-game.txt) and load them here. => Fordítás: mentsd ki a két listát, írd a fordítást a nyilak után, nevezd el a fájlokat a nyelvről (de-launcher.txt, de-game.txt), és töltsd be őket itt.
+Start by itself => Magától indul
+After this much time without any input. => Ennyi idő után, ha nincs bevitel.
+Set everything back to its default, the places of the touch buttons and the controller buttons too? => Minden visszaálljon alapra, az érintős gombok helye és a kontrollergombok is?
+Reset => Alapra
+Reading the files ... => A fájlok olvasása ...
+Close => Bezárás
+Cancel => Mégse
+Press the button on the controller. => Nyomd meg a gombot a kontrolleren.

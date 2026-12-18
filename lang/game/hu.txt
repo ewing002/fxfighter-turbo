@@ -1,0 +1,59 @@
+# texts: game
+# Open Fighter Turbo - a játék magyar szövegei (a port üzenetei és a stáblista címei). UTF-8, egy sor: angol szöveg => fordítás
+# A játék menüi képek: itt nem fordíthatók (a textúráik átrajzolhatók: textures_dump / textures).
+language => Magyar
+
+# a port üzenetei
+FPS display on => FPS kijelzés be
+FPS display off => FPS kijelzés ki
+Music on => Zene be
+Music off => Zene ki
+Music volume => Zene hangereje
+Sound effects on => Hangeffektek be
+Sound effects off => Hangeffektek ki
+Fullscreen => Teljes képernyő
+Window => Ablak
+Fullscreen: desktop resolution => Teljes képernyő: asztali felbontás
+Player 1 textures => 1. játékos textúrái
+Player 1 smooth shading => 1. játékos sima árnyalás
+Player 2 textures => 2. játékos textúrái
+Player 2 smooth shading => 2. játékos sima árnyalás
+Floor texture => Padló textúrája
+Background => Háttér
+Off => Ki
+On => Be
+Perspective => Perspektivikus
+Screenshot saved => Kép elmentve
+The screenshot could not be saved => A képet nem sikerült menteni
+Benchmark is running ... => Fut a benchmark ...
+average => átlag
+slowest 1% => leglassabb 1%
+render resolution => rajzolási felbontás
+antialiasing => élsimítás
+Set => Beállítva
+The target cannot be reached; the fastest is set => A cél nem érhető el; a leggyorsabb van beállítva
+Full resolution, antialiasing, all details => Teljes felbontás, élsimítás, minden részlet
+Full resolution, all details => Teljes felbontás, minden részlet
+75% resolution => 75%-os felbontás
+50% resolution => 50%-os felbontás
+50% resolution, simpler floor => 50%-os felbontás, egyszerűbb padló
+50% resolution, flat shading => 50%-os felbontás, lapos árnyalás
+35% resolution, lowest details => 35%-os felbontás, legkevesebb részlet
+FIGHT.PAC was not found. Import the game's files in the launcher (Game files page), or give the path of FIGHT.PAC. => Nincs meg a FIGHT.PAC. Importáld a játék fájljait a launcherben (Játékfájlok oldal), vagy add meg a FIGHT.PAC útvonalát.
+The menus need the original FIGHT.EXE next to FIGHT.PAC. Import the game's files in the launcher (Game files page). => A menükhöz kell az eredeti FIGHT.EXE a FIGHT.PAC mellett. Importáld a játék fájljait a launcherben (Játékfájlok oldal).
+
+# a stáblista címei (a nevek maradnak; az ékezetes betűket a port rakja össze az alapbetűkből)
+Front End Assistance => Menük, segítség
+Thanks to => Köszönet
+Producer => Producer
+VP Product Development => Termékfejlesztési alelnök
+Test Manager => Tesztvezető
+Lead Tester => Vezető tesztelő
+Testers => Tesztelők
+Marketing Manager => Marketingvezető
+Package and Manual Design => Doboz és kézikönyv
+Front Illustration => Borítókép
+Technical Contributions => Műszaki közreműködés
+Also Thanks to => Köszönet még
+for Magnons Lead Guitar => Magnon szólógitárjáért
+for Title Track drum programming => a főcímzene dobprogramozásáért

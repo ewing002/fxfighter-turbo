@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Fighter Turbo</title>
+<style>
+:root{--bg:#0e0f18;--card:#181a28;--ink:#eceef5;--dim:#b0b5c8;--line:#2c3044;--acc:#ff9a2e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",Roboto,system-ui,sans-serif}
+header{position:relative;padding:28px 20px 22px;text-align:center;background:#120d22 url(data/launcher_scene.bmp) center/cover;border-bottom:1px solid var(--line)}
+header:before{content:"";position:absolute;inset:0;background:rgba(10,8,20,.72)}
+header>*{position:relative}
+header img{max-height:150px;max-width:90%;mix-blend-mode:screen}
+h1{margin:4px 0 0;font-size:30px;font-weight:600}
+header p{margin:2px 0 0;color:var(--dim)}
+.sw{margin-top:14px}
+.sw button{font:inherit;font-size:14px;padding:5px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer}
+.sw button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#18100a}
+main{max-width:880px;margin:0 auto;padding:10px 20px 60px}
+h2{margin:36px 0 10px;font-size:21px;font-weight:600;color:var(--acc)}
+h3{margin:20px 0 6px;font-size:17px;font-weight:600}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;overflow:hidden}
+th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--dim);font-size:14px}
+td:first-child{width:38%}
+kbd{display:inline-block;padding:1px 8px;border:1px solid #454a66;border-bottom-width:2px;border-radius:6px;background:#22253a;font:14px "Segoe UI",Roboto,sans-serif;white-space:nowrap}
+code{background:#22253a;padding:1px 6px;border-radius:5px;font-size:14px}
+ul{padding-left:22px}
+li{margin:4px 0}
+body.hu .en,body.en .hu{display:none}
+</style>
+</head>
+<body class="en">
+<header>
+<img src="data/launcher_logo.bmp" alt="" onerror="this.remove()">
+<h1>Open Fighter Turbo</h1>
+<p>Open port of FX Fighter Turbo (Argonaut / GTE, PC, 1996) for Windows and Android</p>
+<div class="sw"><button data-l="hu">Magyar</button> <button data-l="en">English</button></div>
+</header>
+
+<!-- ============================================================ MAGYAR -->
+<main class="hu">
+<h2>Indítás</h2>
+<p>Az <code>fxfighter.exe</code> a launcherrel indul (Androidon az alkalmazás ugyanígy). Itt mindent be lehet állítani, aztán az <b>Indítás</b> gomb elindítja a játékot. Ha nem nyúlsz semmihez, 10 másodperc múlva magától elindul (az idő a <b>Játék</b> oldalon állítható, ki is kapcsolható); a visszaszámlálás az Indítás gombon látszik, bármilyen bevitel leállítja. A launcher egérrel, billentyűzettel (nyilak, Enter, Tab) és kontrollerrel is kezelhető (d-pad, A = választ, B = vissza, LB / RB = oldalak, Start = Indítás). Parancssorból a <code>fxfighter.exe --play</code> a launcher nélkül indítja a játékot.</p>
+
+<h2>Játékfájlok importálása</h2>
+<p>A port nem tartalmaz semmit a játékból: a saját FX Fighter Turbo példányodból kell beolvasni. A launcher <b>Játékfájlok</b> oldalán (PC-n és Androidon is):</p>
+<ul>
+<li><b>Importálás fájlokból</b>: a játék CD-jének képe (<code>.iso</code>, vagy <code>.bin</code> a <code>.cue</code>-val együtt), egy <code>.zip</code>, vagy maguk a fájlok (<code>FIGHT.PAC</code>, <code>FIGHT.EXE</code>).</li>
+<li><b>Importálás mappából</b>: a CD (vagy a tartalma), illetve a telepített játék mappája.</li>
+</ul>
+<p>A CD-n a <code>FIGHT.PAC</code> és a <code>FIGHT.EXE</code> a telepítő archívumában (<code>WINFIGHT.Z</code>) van: a launcher ezt is maga bontja ki, külön program nélkül. A videókat a CD <code>FIGHT\VIDEO</code> mappájából veszi, a zenét pedig egy <code>.cue</code> / <code>.bin</code> képből a CD hangsávjaiból (<code>music\trackNN.wav</code>; ha már van <code>.ogg</code> vagy <code>.mp3</code>, azt megtartja). Az import a végén ellenőrzi a fájlokat, és érthetően kiírja, ha valami hiányzik vagy sérült. A zene és a videók nélkül is lehet játszani.</p>
+
+<h2>Irányítás</h2>
+<table>
+<tr><th>Mit csinál</th><th>1. játékos</th><th>2. játékos</th></tr>
+<tr><td>Előre / hátra</td><td><kbd>D</kbd> / <kbd>A</kbd></td><td><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td></tr>
+<tr><td>Ugrás / guggolás</td><td><kbd>W</kbd> / <kbd>S</kbd></td><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td></tr>
+<tr><td>Ütés / rúgás</td><td><kbd>F</kbd> / <kbd>G</kbd></td><td><kbd>K</kbd> / <kbd>L</kbd></td></tr>
+</table>
+<p>Az előre és a hátra a játékos kezdő oldaláról értendő (az 1. játékos balról indul). Minden billentyű átállítható a launcher <b>Billentyűk és egér</b> oldalán. A menükben a mozgás- és az ütés/rúgás billentyűk, valamint az <kbd>Enter</kbd> és az <kbd>Esc</kbd> működnek.</p>
+<h3>Egyéb billentyűk</h3>
+<table>
+<tr><td><kbd>F11</kbd> vagy <kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>teljes képernyő / ablak</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>F11</kbd></td><td>FPS kijelzése be / ki</td></tr>
+<tr><td><kbd>F9</kbd> / <kbd>Shift</kbd>+<kbd>F9</kbd></td><td>következő / előző felbontás (ablakméret vagy teljes képernyős felbontás)</td></tr>
+<tr><td><kbd>F12</kbd></td><td>képmentés PNG-be a <code>screenshots</code> mappába</td></tr>
+<tr><td><kbd>P</kbd> vagy <kbd>Pause</kbd></td><td>szünet</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>vissza a menükbe</td></tr>
+<tr><td><kbd>M</kbd> / <kbd>X</kbd></td><td>zene / hangeffektek be / ki</td></tr>
+<tr><td><kbd>-</kbd> / <kbd>+</kbd></td><td>a zene hangereje</td></tr>
+<tr><td><kbd>F1</kbd>&ndash;<kbd>F6</kbd> harc közben</td><td>a játék saját részletesség-kapcsolói: textúrák és árnyalás játékosonként, padló textúrája, háttér</td></tr>
+<tr><td>Egér</td><td>húzás: a kamera forgatása, görgő: közelítés</td></tr>
+</table>
+<p>A beállítás-változások rövid üzenetként megjelennek a kép tetején.</p>
+
+<h2>Kontroller</h2>
+<p>Bármikor csatlakoztatható, játék közben is. Mozgás: d-pad vagy bal kar. Alapból ütés: <b>X</b>, <b>Y</b>, <b>LB</b>, <b>LT</b>; rúgás: <b>A</b>, <b>B</b>, <b>RB</b>, <b>RT</b>; szünet: <b>Start</b>; vissza: <b>Back</b>; Androidon a lenyíló menü: a jobb kar lenyomása (<b>R3</b>). A menükben <b>A</b> = OK, <b>B</b> = vissza, <b>Start</b> = OK. A gombok a launcher <b>Kontroller</b> oldalán átállíthatók (kattints, majd nyomd meg a gombot; jobb kattintás / hosszú érintés: még egy gomb ugyanarra). Két kontrollerrel ketten is lehet játszani; az &bdquo;Az első kontroller a 2. játékosé&rdquo; kapcsolóval az 1. játékos billentyűzettel (Androidon érintéssel) játszhat. A rezgés kikapcsolható.</p>
+
+<h2>Érintős irányítás (Android)</h2>
+<p>Bal oldalt a nyolcirányú kör, jobb oldalt az <b>ÜTÉS</b> és a <b>RÚGÁS</b> (a kettő közé nyomva mindkettő). Bal felül a vissza / szünet / átugrás gomb, jobb felül a lenyíló menü gombja. Videó és stáblista közben egy érintés átugorja. Kontroller használatakor a gombok eltűnnek, az első érintésre visszajönnek.</p>
+<ul>
+<li><b>Áthelyezés és átméretezés</b>: a launcher <b>Érintős irányítás</b> oldalán vagy a játékban a lenyíló menüben (&bdquo;A gombok áthelyezése és átméretezése&rdquo;). Húzd a gombokat oda, ahová szeretnéd; a <b>-</b> és <b>+</b> az utoljára érintett gomb méretét állítja, az <b>ALAP</b> visszaállítja az eredeti helyeket, a <b>KÉSZ</b> elmenti.</li>
+<li><b>Láthatóság</b>: <i>Ki</i> (csak a menügomb marad), <i>Automatikus</i> (kontrollernél eltűnnek), <i>Mindig</i>; és az átlátszóságuk. A rezgés kikapcsolható.</li>
+</ul>
+
+<h2>A lenyíló menü (Android)</h2>
+<p>Játék közben a jobb felső kis gomb (vagy kontrolleren az R3, harc közben a Vissza gomb is) lenyitja a menüt; amíg nyitva van, a játék áll, és minden változás rögtön látszik: rajzolási felbontás, FPS, élsimítás, zene és hangeffektek hangereje, az érintős gombok láthatósága, átlátszósága és áthelyezése. Innen ki lehet lépni a meccsből vagy vissza a launcherbe.</p>
+
+<h2>A launcher beállításai</h2>
+<h3>Képernyő</h3>
+<p>Ablak vagy teljes képernyő; felbontás (ablakméret, illetve teljes képernyős mód: az asztali felbontás keret nélküli, egy alacsony felbontást &ndash; pl. 320&times;200 &ndash; kicsiben rajzol és élesen felnagyít); <b>rajzolási felbontás</b> (100 / 75 / 50 / 35%: a képet kisebben rajzolja és simán nagyítja &ndash; gyorsabb); függőleges szinkron; FPS kijelzése; élsimítás; simított textúrák; és a játék saját részletesség-kapcsolói (textúrák, sima árnyalás játékosonként, a padló textúrája és részletessége, háttér). Egy 3D-s játékról van szó, ezért nincsenek a 2D-s portok képszűrői (scanline, CRT).</p>
+<h3>Hang</h3>
+<p>A zene (a CD zenéje: <code>music\trackNN.ogg</code>, <code>.mp3</code> vagy <code>.wav</code>) és a hangeffektek hangereje.</p>
+<h3>Mérkőzés</h3>
+<p>A menetek száma és ideje, a gép nehézsége, a játék sebessége (48 Hz az eredeti), előny két emberi játékosnál, kiesés a ringből, gyors folytatás &ndash; ezek az eredeti beállításai. A port kiegészítései: ringvédelem, a kihívó beszállása, bemeneti puffer, a rejtett harcos (Jerzan) és a 99 másodperces menet.</p>
+<h3>Játék</h3>
+<p>Csalás (az emberi harcosok nem sebződnek), bevezető videók, magától indulás, <b>cél-FPS</b> és <b>hozzáigazítás</b>, <b>Eredeti</b>, minden alapra, <b>benchmark</b>, a képmentések mappája és ez a leírás.</p>
+<ul>
+<li><b>Cél-FPS és hozzáigazítás</b>: válaszd ki a célt (pl. 60), és nyomd meg a &bdquo;Beállítások hozzáigazítása&rdquo; gombot. A játék rövid mérésekkel végigpróbálja a beállításokat a legszebbtől lefelé (élsimítás, rajzolási felbontás, padló, árnyalás), és azt tartja meg, amelyiknél a leglassabb 5% is tartja a célt. Az eredményt kiírja, és elmenti.</li>
+<li><b>Benchmark</b>: mindig ugyanaz a harc (gép a gép ellen) korlátlan sebességgel, az itt beállított képpel. A végén kiírja az átlagot és a leglassabb 1%-ot, és a <code>benchmark.txt</code> fájlba is elmenti (a launcher mutatja az utolsót).</li>
+</ul>
+
+<h2>Az eredetihez képest hozzáadott javítások és a kikapcsolásuk</h2>
+<table>
+<tr><th>Kiegészítés</th><th>Hol kapcsolható ki</th></tr>
+<tr><td>Nagy felbontás, rajzolási felbontás</td><td>Képernyő (az eredeti 640&times;480: válaszd a 640 x 480-at)</td></tr>
+<tr><td>Élsimítás, simított textúrák</td><td>Képernyő</td></tr>
+<tr><td>HD textúrák</td><td>Játékfájlok</td></tr>
+<tr><td>Ringvédelem, kihívó, bemeneti puffer, rejtett harcos, 99 s</td><td>Mérkőzés</td></tr>
+<tr><td>Csalás, FPS, rezgés</td><td>Játék / Képernyő / Kontroller</td></tr>
+</table>
+<p>Az <b>Eredeti</b> gomb (Játék oldal) egyszerre kikapcsolja mindet, így a játék az eredeti minőségben játszható. A hibajavítások (pl. a stáblista középre igazítása) nem kapcsolhatók ki.</p>
+
+<h2>Textúrák kimentése és HD textúrák</h2>
+<p>A <b>Játékfájlok</b> oldalon a &bdquo;Textúrák kimentése most&rdquo; a harcosok, a padlók és a hátterek textúráit PNG-ként a <code>textures_dump</code> mappába írja. Szerkeszd át (vagy nagyítsd fel) őket, és tedd a <code>textures</code> mappába ugyanazzal a névvel: a játék ezeket használja a sajátja helyett (a &bdquo;HD textúrák&rdquo; kapcsolóval ki-be kapcsolható). Androidon a mappa <code>Android/data/org.fxfighterport.turbo/files</code>, és a launcher mappából vagy ZIP-ből is importálja a HD textúrákat.</p>
+
+<h2>Mentés</h2>
+<p>A beállítások az <code>fxfighter.ini</code> fájlban vannak (PC-n az exe mellett, Androidon az alkalmazás saját mappájában); a játék saját menüje (OPTIONS) is ide ment. A rekordtábla (<code>hiscores.dat</code>) a felhasználói beállítások mappájában van (Windowson <code>%APPDATA%\FXFighter\Turbo</code>). Egy régebbi verzió <code>options.cfg</code> fájlját az első indításkor átveszi.</p>
+
+<h2>Nyelvek és fordítás</h2>
+<p>A launcher és a játék a rendszer nyelvén indul (ha van hozzá fordítás, különben angolul); a <b>Nyelv</b> oldalon átállítható. A szövegek a <code>lang</code> mappában vannak: <code>lang\&lt;kód&gt;.txt</code> a launcheré, <code>lang\game\&lt;kód&gt;.txt</code> a játéké (UTF-8, soronként: <code>angol szöveg =&gt; fordítás</code>), bármilyen szövegszerkesztővel fordíthatók, újrafordítás nélkül.</p>
+<ul>
+<li><b>Nyelv hozzáadása</b>: a listában elöl a rendszer nyelve, utána az összes ISO 639-1 nyelv. Megerősítés után mindkét szövegfájlt kimenti a <code>lang</code> mappába (a már ismert fordításokkal és a nyelv nevével), és átáll rá. Meglévő fájlt soha nem ír felül.</li>
+<li>A <b>szövegek mentése</b> gombok a launcher, illetve a játék szövegeit mentik ki fordításhoz; a <b>lefordított fájl betöltése</b> a fájl neve alapján (pl. <code>de-launcher.txt</code>, <code>de-game.txt</code>) a helyére teszi.</li>
+<li>A játék szövegei: a port üzenetei és a stáblista. A játék menüi és feliratai <b>képek</b> (3D-s modellek textúrái és rajzolt betűk), ezért szövegként nem fordíthatók; a textúráik viszont kimenthetők és átrajzolhatók (lásd fent). A stáblista betűkészletében nincsenek ékezetes betűk: a port rakja össze őket az alapbetűből és a fölé tett jelből.</li>
+</ul>
+
+<h2>Hibaelhárítás</h2>
+<ul>
+<li><b>&bdquo;Hiányoznak a játék fájljai&rdquo;</b>: importáld őket a Játékfájlok oldalon (lásd fent).</li>
+<li><b>Nincs zene</b>: a zene a CD hangsávjain van; egy <code>.cue</code> / <code>.bin</code> képből a launcher kimenti. Egy <code>.iso</code> kép nem tartalmaz hangsávot.</li>
+<li><b>Lassú</b>: Játék oldal, cél-FPS és &bdquo;Beállítások hozzáigazítása&rdquo;, vagy kisebb rajzolási felbontás.</li>
+<li><b>Fekete képernyő / nem indul</b>: frissítsd a videokártya illesztőprogramját; kapcsold ki az élsimítást.</li>
+<li><b>A kontroller nem működik</b>: csatlakoztasd, a launcher Kontroller oldala mutatja a nevét; a gombok ott állíthatók.</li>
+<li><b>Minden alapra</b>: Játék oldal, &bdquo;Minden alapra&rdquo; (a billentyűk és gombok is).</li>
+</ul>
+</main>
+
+<!-- ============================================================ ENGLISH -->
+<main class="en">
+<h2>Starting</h2>
+<p><code>fxfighter.exe</code> starts with the launcher (on Android the app does the same). Everything can be set there, then <b>Play</b> starts the game. If you touch nothing, it starts by itself after 10 seconds (the time is set on the <b>Game</b> page, or switched off); the countdown shows on the Play button and any input stops it. The launcher works with the mouse, the keyboard (arrows, Enter, Tab) and a controller (d-pad, A = choose, B = back, LB / RB = pages, Start = Play). From the command line <code>fxfighter.exe --play</code> starts the game without the launcher.</p>
+
+<h2>Importing the game's files</h2>
+<p>The port contains nothing of the game: it is read from your own copy of FX Fighter Turbo. On the launcher's <b>Game files</b> page (on the PC and on Android):</p>
+<ul>
+<li><b>Import from files</b>: an image of the game's CD (<code>.iso</code>, or <code>.bin</code> together with its <code>.cue</code>), a <code>.zip</code>, or the files themselves (<code>FIGHT.PAC</code>, <code>FIGHT.EXE</code>).</li>
+<li><b>Import from a folder</b>: the CD (or a copy of it), or the folder of the installed game.</li>
+</ul>
+<p>On the CD, <code>FIGHT.PAC</code> and <code>FIGHT.EXE</code> are inside the installer's archive (<code>WINFIGHT.Z</code>): the launcher unpacks it by itself, with no other program. The videos come from the CD's <code>FIGHT\VIDEO</code> folder, the music from the CD's audio tracks of a <code>.cue</code> / <code>.bin</code> image (<code>music\trackNN.wav</code>; an <code>.ogg</code> or <code>.mp3</code> that is there already is kept). At the end the files are checked, and it says clearly what is missing or damaged. The game can be played without the music and the videos.</p>
+
+<h2>Controls</h2>
+<table>
+<tr><th>Action</th><th>Player 1</th><th>Player 2</th></tr>
+<tr><td>Forward / back</td><td><kbd>D</kbd> / <kbd>A</kbd></td><td><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td></tr>
+<tr><td>Jump / duck</td><td><kbd>W</kbd> / <kbd>S</kbd></td><td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td></tr>
+<tr><td>Punch / kick</td><td><kbd>F</kbd> / <kbd>G</kbd></td><td><kbd>K</kbd> / <kbd>L</kbd></td></tr>
+</table>
+<p>Forward and back are seen from the player's starting side (player 1 starts on the left). Every key can be changed on the launcher's <b>Keyboard and mouse</b> page. In the menus the movement and punch / kick keys work, and <kbd>Enter</kbd> and <kbd>Esc</kbd>.</p>
+<h3>Other keys</h3>
+<table>
+<tr><td><kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>fullscreen / window</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>F11</kbd></td><td>FPS display on / off</td></tr>
+<tr><td><kbd>F9</kbd> / <kbd>Shift</kbd>+<kbd>F9</kbd></td><td>next / previous resolution (window size or fullscreen resolution)</td></tr>
+<tr><td><kbd>F12</kbd></td><td>screenshot as PNG to the <code>screenshots</code> folder</td></tr>
+<tr><td><kbd>P</kbd> or <kbd>Pause</kbd></td><td>pause</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>back to the menus</td></tr>
+<tr><td><kbd>M</kbd> / <kbd>X</kbd></td><td>music / sound effects on / off</td></tr>
+<tr><td><kbd>-</kbd> / <kbd>+</kbd></td><td>music volume</td></tr>
+<tr><td><kbd>F1</kbd>&ndash;<kbd>F6</kbd> in a fight</td><td>the game's own detail switches: textures and shading per player, floor texture, background</td></tr>
+<tr><td>Mouse</td><td>drag: turns the camera, wheel: zoom</td></tr>
+</table>
+<p>Changes show as a short message at the top of the picture.</p>
+
+<h2>Controller</h2>
+<p>It can be connected at any time, during the game too. Moving: d-pad or left stick. By default punch: <b>X</b>, <b>Y</b>, <b>LB</b>, <b>LT</b>; kick: <b>A</b>, <b>B</b>, <b>RB</b>, <b>RT</b>; pause: <b>Start</b>; back: <b>Back</b>; on Android the drop-down menu: pressing the right stick (<b>R3</b>). In the menus <b>A</b> = OK, <b>B</b> = back, <b>Start</b> = OK. The buttons are set on the launcher's <b>Controller</b> page (click, then press the button; right click / long touch: one more button for the same action). Two controllers: two players; with &ldquo;First controller is player 2&rdquo; player 1 plays on the keyboard (on Android with touch). Rumble can be switched off.</p>
+
+<h2>Touch controls (Android)</h2>
+<p>On the left the eight-way ring, on the right <b>PUNCH</b> and <b>KICK</b> (pressed between the two: both). At the top left the back / pause / skip button, at the top right the button of the drop-down menu. During a video and the credits a tap skips it. While a controller is used the buttons disappear; the first touch brings them back.</p>
+<ul>
+<li><b>Moving and resizing</b>: on the launcher's <b>Touch controls</b> page or in the game's drop-down menu (&ldquo;Move and resize the buttons&rdquo;). Drag the buttons where you want them; <b>-</b> and <b>+</b> set the size of the one touched last, <b>DEFAULT</b> puts everything back, <b>DONE</b> keeps it.</li>
+<li><b>Visibility</b>: <i>Off</i> (only the menu button stays), <i>Automatic</i> (hidden while a controller is used), <i>Always</i>; and how visible they are. The vibration can be switched off.</li>
+</ul>
+
+<h2>The drop-down menu (Android)</h2>
+<p>During the game the small button at the top right (or R3 on a controller, and the Back key in a fight) opens the menu; while it is open the game stands still and every change shows at once: render resolution, FPS, antialiasing, the volumes of the music and the effects, the visibility of the touch buttons and moving them. From there you can leave the match or go back to the launcher.</p>
+
+<h2>The launcher's settings</h2>
+<h3>Display</h3>
+<p>Window or fullscreen; resolution (the window size, or the fullscreen mode: the desktop resolution is borderless, a low one &ndash; e.g. 320&times;200 &ndash; is drawn small and scaled up with sharp pixels); <b>render resolution</b> (100 / 75 / 50 / 35%: the picture is drawn smaller and scaled up smoothly &ndash; faster); vertical sync; FPS display; antialiasing; smooth textures; and the game's own detail switches (textures, smooth shading per player, the floor's texture and detail, background). It is a 3D game, so the picture filters of the 2D ports (scanlines, CRT) are not here.</p>
+<h3>Sound</h3>
+<p>The volume of the music (the CD's music: <code>music\trackNN.ogg</code>, <code>.mp3</code> or <code>.wav</code>) and of the sound effects.</p>
+<h3>Match</h3>
+<p>Rounds and round time, CPU difficulty, game speed (48 Hz is the original), handicap of two human players, ring-outs, quick continue &ndash; the original's settings. The port's additions: ring guard, the challenger joining, the input buffer, the hidden fighter (Jerzan) and the 99-second round.</p>
+<h3>Game</h3>
+<p>Cheat (human fighters take no damage), intro videos, starting by itself, <b>target FPS</b> and <b>tuning</b>, <b>Original</b>, reset all, <b>benchmark</b>, the screenshots folder and this manual.</p>
+<ul>
+<li><b>Target FPS and tuning</b>: choose the target (e.g. 60) and press &ldquo;Tune the settings to it&rdquo;. With short measurements the game tries the settings from the finest down (antialiasing, render resolution, floor, shading) and keeps the one where even the slowest 5% holds the target. It shows the result and saves it.</li>
+<li><b>Benchmark</b>: always the same fight (computer against computer) at unlimited speed, with the display chosen here. At the end it shows the average and the slowest 1%, and saves them to <code>benchmark.txt</code> too (the launcher shows the last one).</li>
+</ul>
+
+<h2>Additions to the original, and switching them off</h2>
+<table>
+<tr><th>Addition</th><th>Where to switch it off</th></tr>
+<tr><td>High resolution, render resolution</td><td>Display (the original is 640&times;480: choose 640 x 480)</td></tr>
+<tr><td>Antialiasing, smooth textures</td><td>Display</td></tr>
+<tr><td>HD textures</td><td>Game files</td></tr>
+<tr><td>Ring guard, challenger, input buffer, hidden fighter, 99 s</td><td>Match</td></tr>
+<tr><td>Cheat, FPS, rumble</td><td>Game / Display / Controller</td></tr>
+</table>
+<p>The <b>Original</b> button (Game page) switches them all off at once, so the game can be played as it was. Bug fixes (e.g. the credits centred) cannot be switched off.</p>
+
+<h2>Exporting textures and HD textures</h2>
+<p>On the <b>Game files</b> page &ldquo;Export the textures now&rdquo; writes the textures of the fighters, the floors and the backgrounds as PNG to the <code>textures_dump</code> folder. Edit (or upscale) them and put them in the <code>textures</code> folder with the same names: the game uses them instead of its own (switched by &ldquo;HD textures&rdquo;). On Android the folder is <code>Android/data/org.fxfighterport.turbo/files</code>, and the launcher imports HD textures from a folder or a ZIP too.</p>
+
+<h2>Saving</h2>
+<p>The settings are in <code>fxfighter.ini</code> (on the PC next to the exe, on Android in the app's own folder); the game's own menu (OPTIONS) saves there too. The high scores (<code>hiscores.dat</code>) are in the user's settings folder (on Windows <code>%APPDATA%\FXFighter\Turbo</code>). The <code>options.cfg</code> of an older version is taken over at the first start.</p>
+
+<h2>Languages and translating</h2>
+<p>The launcher and the game start in the system's language (when there is a translation for it, otherwise in English); it is changed on the <b>Language</b> page. The texts are in the <code>lang</code> folder: <code>lang\&lt;code&gt;.txt</code> for the launcher, <code>lang\game\&lt;code&gt;.txt</code> for the game (UTF-8, one line each: <code>English text =&gt; translation</code>); they can be translated with any text editor, without building anything.</p>
+<ul>
+<li><b>Add a language</b>: the system's language is first in the list, then every ISO 639-1 language. After you confirm, both text files are written to the <code>lang</code> folder (with the translations that are known and the language's name) and the launcher switches to it. A file that is there already is never overwritten.</li>
+<li>The <b>save the texts</b> buttons write the launcher's or the game's texts for translating; <b>load a translated file</b> puts a file in its place by its name (e.g. <code>de-launcher.txt</code>, <code>de-game.txt</code>).</li>
+<li>The game's texts: the port's messages and the credits. The game's menus and titles are <b>pictures</b> (textures of 3D models and drawn letters), so they cannot be translated as text; their textures can be exported and redrawn (see above). The credits' font has no letters with accents: the port makes them from the plain letter and the mark over it.</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+<ul>
+<li><b>&ldquo;The game's files are missing&rdquo;</b>: import them on the Game files page (see above).</li>
+<li><b>No music</b>: the music is in the CD's audio tracks; the launcher takes it from a <code>.cue</code> / <code>.bin</code> image. An <code>.iso</code> image has no audio tracks.</li>
+<li><b>Slow</b>: Game page, target FPS and &ldquo;Tune the settings to it&rdquo;, or a lower render resolution.</li>
+<li><b>Black screen / it does not start</b>: update the graphics driver; switch antialiasing off.</li>
+<li><b>The controller does not work</b>: connect it, the launcher's Controller page shows its name; its buttons are set there.</li>
+<li><b>Everything back</b>: Game page, &ldquo;Reset all settings&rdquo; (the keys and buttons too).</li>
+</ul>
+</main>
+
+<script>
+function set(l){try{localStorage.fxfighterLang=l}catch(e){}document.body.className=l;document.documentElement.lang=l;document.querySelectorAll('.sw button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.l==l)})}
+document.querySelectorAll('.sw button').forEach(function(b){b.onclick=function(){set(b.dataset.l)}});
+var first=location.hash.slice(1);try{first=first||localStorage.fxfighterLang}catch(e){}
+set((first||navigator.language||'en').slice(0,2)=='hu'?'hu':'en');
+</script>
+</body>
+</html>

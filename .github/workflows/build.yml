@@ -1,5 +1,6 @@
 # Builds the Windows program on every push and, for a tag like v1.0, publishes it as a GitHub Release.
-# The release zip holds only fxfighter.exe, fxfighter-launcher.exe, SDL2.dll and the README (no game data: the user supplies FIGHT.PAC and FIGHT.EXE).
+# The release zip holds fxfighter.exe (game and launcher in one), SDL2.dll, the languages, the manual, the launcher's own drawn pictures and the README
+# (no game data: the user imports or supplies FIGHT.PAC and FIGHT.EXE).
 name: build
 
 on:
@@ -39,9 +40,11 @@ jobs:
         run: |
           mkdir -p dist/FXFighterTurbo
           cp build/fxfighter.exe dist/FXFighterTurbo/
-          cp build/fxfighter-launcher.exe dist/FXFighterTurbo/
           cp /mingw64/bin/SDL2.dll dist/FXFighterTurbo/
-          cp README.md dist/FXFighterTurbo/
+          cp README.md docs/manual.html dist/FXFighterTurbo/
+          cp -r lang dist/FXFighterTurbo/
+          mkdir -p dist/FXFighterTurbo/data
+          cp art/launcher_scene.bmp art/launcher_logo.bmp dist/FXFighterTurbo/data/
 
       - name: Zip
         shell: pwsh

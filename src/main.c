@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 #include "assets.h"
 #include "fight.h"
 #include "fe3d_gl.h"
@@ -40,6 +41,8 @@
 #include "ui.h"
 #include "video.h"
 #include "sprfx.h"
+#include "osd.h"
+#include "lang.h"
 
 #define MAX_PARTS 32
 #define MAX_MATS  256
@@ -111,6 +114,25 @@ static int  g_bank0_front;                      /* sound bank 0 holds frontend.f
 typedef struct { int fullscreen, vsync, music, sfx, rounds, round_secs, ringouts, rumble, difficulty, hc[2], speed, ring_guard, input_buffer, det[7], quick_cont, challenger, win_w, win_h, fs_w, fs_h, tex_dump, tex_hd, pad2; } Config;
 static Config g_cfg = { 0, 1, 6, 9, 3, 60, 1, 1, 4, { 3, 3 }, 1, 1, 4, { 1, 1, 1, 1, 2, 2, 1 }, 0, 1, 1280, 960, 0, 0, 0, 1, 0 };   /* difficulty: CPU level 0..7 (0x4a587c); hc: handicap
                                                                  * 0..7 (0x4a5878, shown 1..8; the original's default is 2) */
+/* the port's additions that have no place in the original's config block; each one can be switched off (fxfighter.ini; the launcher's
+ * Original button switches them all off) */
+static struct {
+    int fps;          /* fps: frames per second in the corner (Ctrl+F11) */
+    int msaa;         /* msaa: 4x antialiasing (the original has none) */
+    int smooth;       /* tex_smooth: bilinear texture filtering (the original's software renderer takes the nearest texel) */
+    int scale;        /* render_scale: the picture is drawn at this percentage of the window and scaled up (100 = full) */
+    int cheat;        /* cheat: human fighters lose no health */
+    int intro;        /* intro: the logo and intro videos at the start */
+    int jerzan;       /* jerzan: the hidden fighter can be chosen (port extension) */
+} g_opt = { 0, 1, 1, 100, 0, 1, 1 };
+/* controller buttons (bits: SDL_GameControllerButton 0..14, 15 = left trigger, 16 = right trigger), fxfighter.ini pad_punch ...:
+ * punch, kick, pause (start), back (Esc), the Android menu */
+enum { PAD_PUNCH, PAD_KICK, PAD_PAUSE, PAD_BACK, PAD_MENU, NPADKEY };
+static unsigned g_pad_mask[NPADKEY] = { 1u << 2 | 1u << 3 | 1u << 9 | 1u << 15, 1u << 0 | 1u << 1 | 1u << 10 | 1u << 16, 1u << 6, 1u << 4, 1u << 8 };
+static char g_language[16];                     /* fxfighter.ini language= (the launcher's choice), "" = the system's */
+static int g_shot_req;                          /* F12: save the next frame */
+static int g_bench, g_tune;                     /* --benchmark, --tune <fps> */
+static int g_menu_open;                         /* Android: the drop-down menu is open, the game stands still */
 /* game speed 1..3 (0x4a5899): PIT ticks per fight frame from 0x4a1cf0 (24850, 19880, 17890),
  * i.e. 48, 60 and 66.7 Hz */
 static int speed_pit(int sp) { return sp >= 3 ? 17890 : sp == 2 ? 19880 : 24850; }
@@ -181,8 +203,8 @@ static GLuint upload_indexed(const uint8_t *idx, int sw, int sh, const Rgb *pal,
     GLuint t;
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, g_opt.smooth ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, g_opt.smooth ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -312,12 +334,12 @@ static GLuint upload_rgba(const uint8_t *src, int sw, int sh)
     uint8_t *rgba = w == sw && h == sh ? NULL : malloc((size_t)w * h * 4);
     if (rgba) for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) memcpy(rgba + ((size_t)y * w + x) * 4, src + ((size_t)(y * sh / h) * sw + x * sw / w) * 4, 4);
-    int mip = w > 256 || h > 256;
+    int mip = (w > 256 || h > 256) && g_opt.smooth;
     GLuint t;
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mip ? GL_LINEAR_MIPMAP_LINEAR : g_opt.smooth ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, g_opt.smooth ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     if (mip) glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
@@ -1162,7 +1184,8 @@ static int lowres_prepare(int w, int h)
 /* draws a frame at the window size, or at the low fullscreen resolution scaled up */
 static void render_frame(int w, int h)
 {
-    int rw = g_lowres_w, rh = g_lowres_h;
+    int rw = g_lowres_w, rh = g_lowres_h, smooth = 0;
+    if ((!rw || !rh) && g_opt.scale >= 25 && g_opt.scale < 100) { rw = w * g_opt.scale / 100; rh = h * g_opt.scale / 100; smooth = 1; }
     if (!rw || !rh || rw >= w || rh >= h || !lowres_prepare(rw, rh)) { render(w, h); return; }
     g_lr.bind_fb(0x8D40, g_lr.fb);
     render(rw, rh);
@@ -1182,6 +1205,8 @@ static void render_frame(int w, int h)
     glEnable(GL_TEXTURE_2D);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     glBindTexture(GL_TEXTURE_2D, g_lr.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);    /* a low resolution: sharp pixels */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
     glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
     glColor4f(1, 1, 1, 1);
@@ -1284,12 +1309,12 @@ static void update_title(SDL_Window *win)
 {
     char t[256];
     if (g_game) {
-        snprintf(t, sizeof t, "FX Fighter Turbo (open port) | arena %X | P1 f%d%s %3d HP [%s]  vs  P2 f%d%s %3d HP [%s]",
+        snprintf(t, sizeof t, "Open Fighter Turbo (open port) | arena %X | P1 f%d%s %3d HP [%s]  vs  P2 f%d%s %3d HP [%s]",
                  g_arena.id, g_f[0].id, g_fight.p[0].cpu ? " CPU" : "", g_fight.p[0].health, player_move_name(&g_fight.p[0]),
                  g_f[1].id, g_fight.p[1].cpu ? " CPU" : "", g_fight.p[1].health, player_move_name(&g_fight.p[1]));
     } else {
         const char *c0 = g_f[0].anim.nclips ? g_f[0].anim.clips[g_f[0].clip].name : "-";
-        snprintf(t, sizeof t, "FX Fighter Turbo (viewer) | arena %X | P1 f%d P2 f%d | clip %d/%d \"%s\"%s",
+        snprintf(t, sizeof t, "Open Fighter Turbo (viewer) | arena %X | P1 f%d P2 f%d | clip %d/%d \"%s\"%s",
                  g_arena.id, g_f[0].id, g_f[1].id, g_f[0].clip, g_f[0].anim.nclips, c0, g_paused ? " [paused]" : "");
     }
     SDL_SetWindowTitle(win, t);
@@ -1405,6 +1430,15 @@ static int key_bound(SDL_Scancode sc)
     return 0;
 }
 
+/* one of the buttons of the mask is held (the triggers count past a quarter) */
+static int pad_down(SDL_GameController *gc, unsigned m)
+{
+    for (int b = 0; b < 15; b++) if ((m >> b & 1) && SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)b)) return 1;
+    if ((m >> 15 & 1) && SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) return 1;
+    if ((m >> 16 & 1) && SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) return 1;
+    return 0;
+}
+
 /* Keyboard -> FX input bits. Screen left/right are converted to forward/back
  * using the camera orientation and the fighter's facing. */
 static void read_input(void)
@@ -1439,12 +1473,8 @@ static void read_input(void)
             if (pd * (float)p->face < 0) in |= IN_BACK;
             if (SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_DPAD_UP) || ay < -14000) in |= IN_UP;
             if (SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_DPAD_DOWN) || ay > 14000) in |= IN_DOWN;
-            if (SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_X) || SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_Y) ||
-                SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) in |= IN_PUNCH;
-            if (SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_A) || SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_B) ||
-                SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) in |= IN_KICK;
-            if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) in |= IN_PUNCH;
-            if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) in |= IN_KICK;
+            if (pad_down(gc, g_pad_mask[PAD_PUNCH])) in |= IN_PUNCH;
+            if (pad_down(gc, g_pad_mask[PAD_KICK])) in |= IN_KICK;
         }
         p->in = in;
     }
@@ -1495,13 +1525,22 @@ static void pad_button(int slot, int button)
     static const SDL_Keycode dir[2][4] = { { SDLK_w, SDLK_s, SDLK_a, SDLK_d }, { SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT } };
     SDL_Keycode ok = slot ? SDLK_k : SDLK_f;
     if (g_state == ST_FIGHT && slot >= 0 && slot < 2) {   /* fight: remember the press until the next tick */
-        static const struct { int b, bit; } T[] = {
+        static const struct { int b, bit; } DP[] = {
             { SDL_CONTROLLER_BUTTON_DPAD_LEFT, 0 }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 1 }, { SDL_CONTROLLER_BUTTON_DPAD_UP, 2 },
-            { SDL_CONTROLLER_BUTTON_DPAD_DOWN, 3 }, { SDL_CONTROLLER_BUTTON_X, 4 }, { SDL_CONTROLLER_BUTTON_Y, 4 },
-            { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 4 }, { SDL_CONTROLLER_BUTTON_A, 5 }, { SDL_CONTROLLER_BUTTON_B, 5 },
-            { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 5 } };
-        for (size_t t = 0; t < sizeof T / sizeof T[0]; t++) if (T[t].b == button) g_tap[slot] |= 1u << T[t].bit;
+            { SDL_CONTROLLER_BUTTON_DPAD_DOWN, 3 } };
+        for (size_t t = 0; t < sizeof DP / sizeof DP[0]; t++) if (DP[t].b == button) g_tap[slot] |= 1u << DP[t].bit;
+        if (g_pad_mask[PAD_PUNCH] >> button & 1) g_tap[slot] |= 1u << 4;
+        if (g_pad_mask[PAD_KICK] >> button & 1) g_tap[slot] |= 1u << 5;
     }
+    if (button >= 0 && button < 15 && (g_pad_mask[PAD_PAUSE] >> button & 1)) {
+        if (slot == 1 && challenger_ok()) { challenger_join(); return; }   /* a challenger joins the 1P game */
+        push_key(g_state == ST_FIGHT ? SDLK_p : ok);
+        return;
+    }
+    if (button >= 0 && button < 15 && (g_pad_mask[PAD_BACK] >> button & 1)) { push_key(SDLK_ESCAPE); return; }
+#ifdef __ANDROID__
+    if (button >= 0 && button < 15 && (g_pad_mask[PAD_MENU] >> button & 1)) { android_open_menu(); return; }
+#endif
     switch (button) {
     case SDL_CONTROLLER_BUTTON_DPAD_UP:    if (g_state != ST_FIGHT) push_key(dir[slot][0]); break;
     case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  if (g_state != ST_FIGHT) push_key(dir[slot][1]); break;
@@ -1509,10 +1548,6 @@ static void pad_button(int slot, int button)
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (g_state != ST_FIGHT) push_key(dir[slot][3]); break;
     case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_X: if (g_state != ST_FIGHT) push_key(ok); break;
     case SDL_CONTROLLER_BUTTON_B: if (g_state != ST_FIGHT) push_key(SDLK_BACKSPACE); break;
-    case SDL_CONTROLLER_BUTTON_START:
-        if (slot == 1 && challenger_ok()) { challenger_join(); break; }   /* a challenger joins the 1P game */
-        push_key(g_state == ST_FIGHT ? SDLK_p : ok); break;
-    case SDL_CONTROLLER_BUTTON_BACK: push_key(SDLK_ESCAPE); break;
     default: break;
     }
 }
@@ -1553,15 +1588,75 @@ static void pref_file(char *out, size_t n, const char *name)
     if (pp) SDL_free(pp);
 }
 
-static void cfg_path(char *out, size_t n) { pref_file(out, n, "options.cfg"); }
-
-static void cfg_load(void)
+/* fxfighter.ini: the settings, shared with the launcher, which keeps its own keys in it too (every line the game does not know is kept).
+ * Windows / Linux: next to the program; Android: the app's files folder (the launcher writes it there); FX_PREFDIR (tests): there.
+ * The first start after an older version reads options.cfg from the preferences folder. */
+static void ini_dir(char *out, size_t n)
 {
-    char p[1100]; cfg_path(p, sizeof p);
+    const char *d = getenv("FX_PREFDIR");
+    if (d) { snprintf(out, n, "%s/", d); return; }
+#ifdef __ANDROID__
+    char *pp = SDL_GetPrefPath("FXFighter", "Turbo");
+#else
+    char *pp = SDL_GetBasePath();
+#endif
+    snprintf(out, n, "%s", pp ? pp : "");
+    if (pp) SDL_free(pp);
+}
+static void cfg_path(char *out, size_t n) { char d[1000]; ini_dir(d, sizeof d); snprintf(out, n, "%sfxfighter.ini", d); }
+/* lang/ (lang.c): next to the program; on Android in the files folder, where the launcher puts them */
+static void lang_dir(char *out, size_t n)
+{
+#ifdef __ANDROID__
+    char *pp = SDL_GetPrefPath("FXFighter", "Turbo");
+#else
+    char *pp = SDL_GetBasePath();
+#endif
+    snprintf(out, n, "%slang", pp ? pp : "");
+    if (pp) SDL_free(pp);
+}
+
+/* the keys by name: forward and back as seen from the player's starting side, up, down, punch, kick (SDL key names) */
+static const char *const KEY_NAME[12] = { "p1_forward", "p1_back", "p1_up", "p1_down", "p1_punch", "p1_kick",
+                                          "p2_forward", "p2_back", "p2_up", "p2_down", "p2_punch", "p2_kick" };
+static const char *const PAD_KEY[NPADKEY] = { "pad_punch", "pad_kick", "pad_pause", "pad_back", "pad_menu" };
+static const char *const PAD_NAME[17] = { "a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick", "leftshoulder", "rightshoulder",
+                                          "dpup", "dpdown", "dpleft", "dpright", "lefttrigger", "righttrigger" };
+static unsigned pad_mask_of(const char *list)
+{
+    unsigned m = 0;
+    char t[200];
+    snprintf(t, sizeof t, "%s", list);
+    for (char *s = strtok(t, ", "); s; s = strtok(NULL, ", "))
+        for (int b = 0; b < 17; b++) if (!SDL_strcasecmp(s, PAD_NAME[b])) m |= 1u << b;
+    return m;
+}
+static void pad_list_of(unsigned m, char *out, size_t n)
+{
+    out[0] = 0;
+    for (int b = 0; b < 17; b++)
+        if (m >> b & 1) { size_t l = strlen(out); snprintf(out + l, n - l, "%s%s", l ? "," : "", PAD_NAME[b]); }
+}
+
+static char *trim(char *s)
+{
+    while (*s == ' ' || *s == '\t') s++;
+    size_t l = strlen(s);
+    while (l && strchr(" \t\r\n", s[l - 1])) s[--l] = 0;
+    return s;
+}
+
+static int cfg_parse(const char *p)
+{
     FILE *f = fopen(p, "r");
-    if (!f) return;
-    char k[64]; int v;
-    while (fscanf(f, " %63[^=]=%d", k, &v) == 2) {
+    if (!f) return 0;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        char *eq = strchr(line, '=');
+        if (!eq || line[0] == '[' || line[0] == '#' || line[0] == ';') continue;
+        *eq = 0;
+        char *k = trim(line), *s = trim(eq + 1);
+        int v = atoi(s);
         if (!strcmp(k, "fullscreen")) g_cfg.fullscreen = v != 0;
         else if (!strcmp(k, "vsync")) g_cfg.vsync = v != 0;
         else if (!strcmp(k, "music")) g_cfg.music = v < 0 ? 0 : v > 10 ? 10 : v;
@@ -1586,29 +1681,78 @@ static void cfg_load(void)
         else if (!strncmp(k, "detail", 6) && k[6] >= '1' && k[6] <= '7' && !k[7]) g_cfg.det[k[6] - '1'] = v < 0 ? 0 : v > 2 ? 2 : v;
         else if (!strcmp(k, "handicap1") || !strcmp(k, "handicap2"))
             g_cfg.hc[k[8] - '1'] = v < 1 ? 0 : v > 8 ? 7 : v - 1;
-        else if (!strncmp(k, "key", 3)) {                 /* key1..key12: DirectInput scan codes */
+        else if (!strcmp(k, "fps")) g_opt.fps = v != 0;
+        else if (!strcmp(k, "msaa")) g_opt.msaa = v != 0;
+        else if (!strcmp(k, "tex_smooth")) g_opt.smooth = v != 0;
+        else if (!strcmp(k, "render_scale")) g_opt.scale = v < 25 ? 25 : v > 100 ? 100 : v;
+        else if (!strcmp(k, "cheat")) g_opt.cheat = v != 0;
+        else if (!strcmp(k, "intro")) g_opt.intro = v != 0;
+        else if (!strcmp(k, "jerzan")) g_opt.jerzan = v != 0;
+        else if (!strcmp(k, "language")) snprintf(g_language, sizeof g_language, "%s", s);
+        else if (!strncmp(k, "key", 3) && k[3] >= '1' && k[3] <= '9') {     /* key1..key12 of older versions: DirectInput scan codes */
             int i = atoi(k + 3) - 1;
             if (i >= 0 && i < 12 && v > 0 && v < 256 && sdl_scan(v)) g_keys[i] = (uint8_t)v;
+        } else {
+            for (int i = 0; i < 12; i++)
+                if (!strcmp(k, KEY_NAME[i])) { SDL_Scancode sc = SDL_GetScancodeFromName(s); int di = sc ? di_scan(sc) : 0; if (di > 0 && di < 256) g_keys[i] = (uint8_t)di; }
+            for (int i = 0; i < NPADKEY; i++) if (!strcmp(k, PAD_KEY[i])) g_pad_mask[i] = pad_mask_of(s);
         }
     }
     fclose(f);
+    return 1;
 }
 
-static void cfg_save(void)
+static void cfg_load(void)
 {
     char p[1100]; cfg_path(p, sizeof p);
-    FILE *f = fopen(p, "w");
+    if (cfg_parse(p)) return;
+    pref_file(p, sizeof p, "options.cfg");             /* an older version's settings */
+    cfg_parse(p);
+}
+
+/* writes the game's keys into fxfighter.ini, keeping every other line (the launcher's) */
+static void cfg_save(void)
+{
+    static struct { char k[24], v[200]; int done; } own[80];
+    int n = 0;
+#define PUT(key, ...) do { snprintf(own[n].k, sizeof own[n].k, "%s", key); snprintf(own[n].v, sizeof own[n].v, __VA_ARGS__); own[n++].done = 0; } while (0)
+    PUT("fullscreen", "%d", g_cfg.fullscreen); PUT("vsync", "%d", g_cfg.vsync); PUT("music", "%d", g_cfg.music); PUT("sfx", "%d", g_cfg.sfx);
+    PUT("rounds", "%d", g_cfg.rounds); PUT("round_time", "%d", g_cfg.round_secs); PUT("ringouts", "%d", g_cfg.ringouts);
+    PUT("rumble", "%d", g_cfg.rumble); PUT("difficulty", "%d", g_cfg.difficulty); PUT("handicap1", "%d", g_cfg.hc[0] + 1);
+    PUT("handicap2", "%d", g_cfg.hc[1] + 1); PUT("speed", "%d", g_cfg.speed); PUT("ring_guard", "%d", g_cfg.ring_guard);
+    PUT("input_buffer", "%d", g_cfg.input_buffer);
+    for (int i = 0; i < 7; i++) { char k[12]; snprintf(k, sizeof k, "detail%d", i + 1); PUT(k, "%d", g_cfg.det[i]); }
+    PUT("quick_continue", "%d", g_cfg.quick_cont); PUT("challenger", "%d", g_cfg.challenger);
+    PUT("window_w", "%d", g_cfg.win_w); PUT("window_h", "%d", g_cfg.win_h); PUT("fullscreen_w", "%d", g_cfg.fs_w); PUT("fullscreen_h", "%d", g_cfg.fs_h);
+    PUT("tex_dump", "%d", g_cfg.tex_dump); PUT("tex_hd", "%d", g_cfg.tex_hd); PUT("pad_player2", "%d", g_cfg.pad2);
+    PUT("fps", "%d", g_opt.fps); PUT("msaa", "%d", g_opt.msaa); PUT("tex_smooth", "%d", g_opt.smooth); PUT("render_scale", "%d", g_opt.scale);
+    PUT("cheat", "%d", g_opt.cheat); PUT("intro", "%d", g_opt.intro); PUT("jerzan", "%d", g_opt.jerzan);
+    for (int i = 0; i < 12; i++) { SDL_Scancode sc = sdl_scan(g_keys[i]); if (sc) PUT(KEY_NAME[i], "%s", SDL_GetScancodeName(sc)); }
+    for (int i = 0; i < NPADKEY; i++) { char l[200]; pad_list_of(g_pad_mask[i], l, sizeof l); PUT(PAD_KEY[i], "%s", l); }
+#undef PUT
+    char p[1100]; cfg_path(p, sizeof p);
+    static char old[65536], out[70000];
+    size_t on = 0, len = 0;
+    FILE *f = fopen(p, "r");
+    if (f) { len = fread(old, 1, sizeof old - 1, f); fclose(f); }
+    old[len] = 0;
+    if (!len) on += (size_t)snprintf(out, sizeof out, "[fxfighter]\n");
+    for (char *l = old, *e; *l; l = e) {
+        e = strchr(l, '\n');
+        e = e ? e + 1 : l + strlen(l);
+        char key[64];
+        size_t kl = strcspn(l, "=\n");
+        snprintf(key, sizeof key, "%.*s", (int)(kl < 63 ? kl : 63), l);
+        int k = -1;
+        if (l[kl] == '=') for (int i = 0; i < n; i++) if (!strcmp(trim(key), own[i].k)) k = i;
+        if (k >= 0) { if (!own[k].done) on += (size_t)snprintf(out + on, sizeof out - on, "%s=%s\n", own[k].k, own[k].v); own[k].done = 1; }
+        else on += (size_t)snprintf(out + on, sizeof out - on, "%.*s%s", (int)(e - l), l, e[-1] == '\n' ? "" : "\n");
+        if (on >= sizeof out - 300) break;
+    }
+    for (int i = 0; i < n; i++) if (!own[i].done) on += (size_t)snprintf(out + on, sizeof out - on, "%s=%s\n", own[i].k, own[i].v);
+    f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "fullscreen=%d\nvsync=%d\nmusic=%d\nsfx=%d\nrounds=%d\nround_time=%d\nringouts=%d\nrumble=%d\ndifficulty=%d\n",
-            g_cfg.fullscreen, g_cfg.vsync, g_cfg.music, g_cfg.sfx, g_cfg.rounds, g_cfg.round_secs, g_cfg.ringouts, g_cfg.rumble,
-            g_cfg.difficulty);
-    fprintf(f, "handicap1=%d\nhandicap2=%d\nspeed=%d\nring_guard=%d\ninput_buffer=%d\n", g_cfg.hc[0] + 1, g_cfg.hc[1] + 1, g_cfg.speed, g_cfg.ring_guard, g_cfg.input_buffer);
-    for (int i = 0; i < 7; i++) fprintf(f, "detail%d=%d\n", i + 1, g_cfg.det[i]);
-    fprintf(f, "quick_continue=%d\n", g_cfg.quick_cont);
-    fprintf(f, "challenger=%d\n", g_cfg.challenger);
-    fprintf(f, "window_w=%d\nwindow_h=%d\nfullscreen_w=%d\nfullscreen_h=%d\n", g_cfg.win_w, g_cfg.win_h, g_cfg.fs_w, g_cfg.fs_h);
-    fprintf(f, "tex_dump=%d\ntex_hd=%d\npad_player2=%d\n", g_cfg.tex_dump, g_cfg.tex_hd, g_cfg.pad2);
-    for (int i = 0; i < 12; i++) fprintf(f, "key%d=%d\n", i + 1, g_keys[i]);
+    fwrite(out, 1, on, f);
     fclose(f);
     g_cfg_dirty = 0;
 }
@@ -1729,25 +1873,34 @@ static void res_cycle(int dir)
     cfg_apply();
     cfg_save();
     char t[128];
-    if (g_cfg.fullscreen && !g_cfg.fs_w) snprintf(t, sizeof t, "FX Fighter Turbo | fullscreen: desktop resolution");
-    else snprintf(t, sizeof t, "FX Fighter Turbo | %s: %d x %d", g_cfg.fullscreen ? "fullscreen" : "window",
+    if (g_cfg.fullscreen && !g_cfg.fs_w) snprintf(t, sizeof t, "Open Fighter Turbo | fullscreen: desktop resolution");
+    else snprintf(t, sizeof t, "Open Fighter Turbo | %s: %d x %d", g_cfg.fullscreen ? "fullscreen" : "window",
                   g_cfg.fullscreen ? g_cfg.fs_w : g_cfg.win_w, g_cfg.fullscreen ? g_cfg.fs_h : g_cfg.win_h);
     printf("%s\n", t); fflush(stdout);
     if (g_win) SDL_SetWindowTitle(g_win, t);
+    if (g_cfg.fullscreen && !g_cfg.fs_w) snprintf(t, sizeof t, "%s", T("Fullscreen: desktop resolution"));
+    else snprintf(t, sizeof t, "%s: %d x %d", T(g_cfg.fullscreen ? "Fullscreen" : "Window"),
+                  g_cfg.fullscreen ? g_cfg.fs_w : g_cfg.win_w, g_cfg.fullscreen ? g_cfg.fs_h : g_cfg.win_h);
+    osd_show(t);
 }
 
 static void cfg_apply(void)
 {
     res_apply();
-    SDL_GL_SetSwapInterval(g_cfg.vsync ? 1 : 0);
-    music_set_volume((float)g_cfg.music / 10.0f);
-    sfx_set_volume((float)g_cfg.sfx / 10.0f);
+    SDL_GL_SetSwapInterval(g_cfg.vsync && !g_bench && !g_tune ? 1 : 0);
+    music_set_volume(g_bench || g_tune ? 0 : (float)g_cfg.music / 10.0f);
+    sfx_set_volume(g_bench || g_tune ? 0 : (float)g_cfg.sfx / 10.0f);
     g_ringouts = g_cfg.ringouts;
     g_fight.ai_level = g_cfg.difficulty;
     g_fight.handicap[0] = g_cfg.hc[0]; g_fight.handicap[1] = g_cfg.hc[1];
     g_fight.tick_pit = speed_pit(g_cfg.speed);
     g_fight.ring_guard = g_cfg.ring_guard;
     g_fight.input_buffer = g_cfg.input_buffer;
+    g_fight.no_damage = g_opt.cheat;
+    osd_fps = g_opt.fps;
+#ifdef GL_MULTISAMPLE
+    if (g_opt.msaa) glEnable(GL_MULTISAMPLE); else glDisable(GL_MULTISAMPLE);
+#endif
     keys_apply();
 }
 
@@ -2217,18 +2370,70 @@ static int cr_adv(int c, int big)
     return big ? 12 : 8;                               /* space, and punctuation (no glyph) */
 }
 
+/* the translation of a line of credits.txt (lang/game/<code>.txt, matched without the spaces around it), or the line itself */
+static const char *cr_T(const char *s)
+{
+    static char k[256];
+    while (*s == ' ') s++;
+    snprintf(k, sizeof k, "%s", s);
+    size_t l = strlen(k);
+    while (l && k[l - 1] == ' ') k[--l] = 0;
+    const char *r = T(k);
+    return r == k ? s : r;
+}
+
+/* a letter of a (translated, UTF-8) line: the plain capital the font has, and the mark over it: 1 acute, 2 grave, 3 two dots,
+ * 4 double acute, 5 circumflex, 6 tilde, 7 ring */
+static int cr_letter(const unsigned char **s, int *mark)
+{
+    static const char base[] = "AAAAAAACEEEEIIIIDNOOOOO*OUUUUYTS";
+    static const char marks[32] = { 2, 1, 5, 6, 3, 7, 0, 0, 2, 1, 5, 3, 2, 1, 5, 3, 0, 6, 2, 1, 5, 6, 3, 0, 0, 2, 1, 5, 3, 1, 0, 0 };
+    unsigned c = *(*s)++;
+    *mark = 0;
+    if (c < 0x80) return cr_up((int)c);
+    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+    c &= 0x3Fu >> more;
+    while (more-- && (**s & 0xC0) == 0x80) c = c << 6 | (unsigned)(*(*s)++ & 0x3F);
+    if (c == 0x150 || c == 0x151) { *mark = 4; return 'O'; }
+    if (c == 0x170 || c == 0x171) { *mark = 4; return 'U'; }
+    if (c >= 0xE0 && c <= 0xFE) c -= 0x20;
+    if (c >= 0xC0 && c < 0xE0) { *mark = marks[c - 0xC0]; return base[c - 0xC0]; }
+    return ' ';
+}
+
+/* the mark over a letter, in the letter's own colour (the commonest one of the glyph just drawn) */
+static void cr_mark(int dx, int dy, int adv, int mark)
+{
+    static const unsigned char rows[8][2] = { { 0, 0 }, { 2, 4 }, { 8, 4 }, { 0, 10 }, { 5, 10 }, { 4, 10 }, { 13, 22 }, { 4, 4 } };
+    int cnt[256] = { 0 }, best = 0;
+    for (int y = dy; y < dy + 16; y++)
+        for (int x = dx; x < dx + adv; x++) if (x >= 0 && x < 640 && y >= 0 && y < 480) cnt[g_cr.canvas[y * 640 + x]]++;
+    for (int i = 1; i < 256; i++) if (cnt[i] && (!best || cnt[i] > cnt[best])) best = i;
+    if (!best || mark < 1 || mark > 7) return;
+    int x0 = dx + (adv - 15) / 2;
+    for (int r = 0; r < 2; r++)
+        for (int c = 0; c < 5; c++) {
+            if (!(rows[mark][r] & (16 >> c))) continue;
+            for (int y = 0; y < 2; y++)
+                for (int x = 0; x < 3; x++) {
+                    int X = x0 + c * 3 + x, Y = dy - 5 + r * 2 + y;
+                    if (X >= 0 && X < 640 && Y >= 0 && Y < 480) g_cr.canvas[Y * 640 + X] = (uint8_t)best;
+                }
+        }
+}
+
 static int cr_width(const char *str, int big)
 {
-    int w = 0;
-    for (const unsigned char *p = (const unsigned char *)str; *p; p++) w += cr_adv(cr_up(*p), big);
+    int w = 0, mark;
+    for (const unsigned char *p = (const unsigned char *)str; *p; ) w += cr_adv(cr_letter(&p, &mark), big);
     return w;
 }
 
 static void cr_text(int x, int y, const char *str, int big)  /* 0x42a312, opaque, origin = centre */
 {
-    int pen = 0, gx, gw;
-    for (const unsigned char *p = (const unsigned char *)str; *p; p++) {
-        int c = cr_up(*p), dx = 320 + x + pen, dy = 240 + y;
+    int pen = 0, gx, gw, mark;
+    for (const unsigned char *p = (const unsigned char *)str; *p; ) {
+        int c = cr_letter(&p, &mark), dx = 320 + x + pen, dy = 240 + y;
         if (c > 0x40 && c < 0x5b) {
             cr_tab(c, big, &gx, &gw);
             if (!big) { if (c == 'I') cr_glyph(dx, dy, gx + 3, 0, 8, 16); else cr_glyph(dx, dy, gx, 0, 16, 16); }
@@ -2237,6 +2442,7 @@ static void cr_text(int x, int y, const char *str, int big)  /* 0x42a312, opaque
         if (c > 0x2f && c < 0x3a) {
             if (!big) cr_glyph(dx, dy, (c - '0') * 16, 56, 16, 16); else cr_glyph(dx, dy, (c - '0') * 24, 36, 24, 18);
         }
+        if (mark) cr_mark(dx, dy, cr_adv(c, big), mark);
         pen += cr_adv(c, big);
     }
 }
@@ -2343,13 +2549,17 @@ static void credits_update(double dt)
             memset(g_cr.canvas, 0, sizeof g_cr.canvas);
             int x = atoi(xs), y = atoi(ys);
             cr_text(x, y - 50, name, 0);
-            cr_text(x, y, title, 1);
+            cr_text(x, y, cr_T(title), 1);
             cr_show(); g_cr.bright = 0;
             g_cr.phase = CR_TEAM; g_cr.t = 0;
             return;
         }
         if (g_cr.mode == 2) {                         /* one scrolled line */
             g_cr.hd = l[0] == '>';
+            {   /* lang/game/<code>.txt; the letters with marks are put together from the plain ones (cr_letter, cr_mark) */
+                const char *en = g_cr.line + g_cr.hd, *tr = cr_T(en);
+                if (tr < en || tr > en + strlen(en)) snprintf(g_cr.line + g_cr.hd, sizeof g_cr.line - 1, "%s", tr);
+            }
             if (g_cr.hd) g_cr.line[0] = ' ';
             /* centre the visible text: the heading's leading blank (12 px) stays left of the centre */
             g_cr.x = g_cr.hd ? -(cr_width(g_cr.line + 1, 1) / 2) - 12 : -(cr_width(g_cr.line, 0) / 2);
@@ -3090,7 +3300,7 @@ static int fe_tick(void)
         g_fe_bits[0] = g_script_bits[0]; g_fe_bits[1] = g_script_bits[1];
     }
     for (int p = 0; p < 2; p++) {                 /* secret Jerzan: PUNCH pressed while KICK is held */
-        if ((g_fe_bits[p] & IN_PUNCH) && !(g_fe_prev[p] & IN_PUNCH) && (g_fe_bits[p] & IN_KICK)) g_jerzan[p] = 1;
+        if (g_opt.jerzan && (g_fe_bits[p] & IN_PUNCH) && !(g_fe_prev[p] & IN_PUNCH) && (g_fe_bits[p] & IN_KICK)) g_jerzan[p] = 1;
         g_fe_prev[p] = g_fe_bits[p];
     }
     g_fe_ticks++;
@@ -3133,14 +3343,175 @@ static int screenshot_mode(const char *path, SDL_Window *win)
     return 0;
 }
 
+/* F12: the picture as a PNG in screenshots/ next to the program (Android: next to the game's files) */
+static void save_screenshot(int w, int h)
+{
+    char dir[1100], p[1300];
+    tex_exe_dir(dir, sizeof dir);
+    snprintf(p, sizeof p, "%sscreenshots", dir);
+    make_dir(p);
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    size_t l = strlen(p);
+    for (int n = 1; n < 100; n++) {
+        snprintf(p + l, sizeof p - l, "/fxfighter_%04d%02d%02d_%02d%02d%02d%s%.0d.png", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
+                 tm->tm_hour, tm->tm_min, tm->tm_sec, n > 1 ? "_" : "", n > 1 ? n : 0);
+        if (!file_readable(p)) break;
+    }
+    uint8_t *px = malloc((size_t)w * h * 4);
+    int ok = 0;
+    if (px) {
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        for (size_t i = 0; i < (size_t)w * h; i++) px[i * 4 + 3] = 255;
+        stbi_flip_vertically_on_write(1);
+        ok = stbi_write_png(p, w, h, 4, px, w * 4) != 0;
+        stbi_flip_vertically_on_write(0);
+        free(px);
+    }
+    printf("screenshot: %s%s\n", p, ok ? "" : " (failed)");
+    osd_show(T(ok ? "Screenshot saved" : "The screenshot could not be saved"));
+}
+
+/* --benchmark: one fight, computer against computer (always the same, srand(1234), one fight tick per frame), drawn as fast as it goes
+ * with the settings of fxfighter.ini; the start is not counted. benchmark.txt (next to fxfighter.ini) gets one line per run: the average
+ * and the slowest 1 %. --tune <fps>: the same scene, the settings stepped down from the finest (TUNE_NAME) until the slowest 5 % of the
+ * frames holds the target; that one is kept in fxfighter.ini, tune.txt: "1|0 <target> <level> <fps of the slowest 5 %>". */
+#define BENCH_SKIP 120
+#define BENCH_N 1800
+#define TUNE_SKIP 30
+#define TUNE_N 240
+#define TUNE_LEVELS 7
+static const char *const TUNE_NAME[TUNE_LEVELS] = {
+    "Full resolution, antialiasing, all details", "Full resolution, all details", "75% resolution", "50% resolution",
+    "50% resolution, simpler floor", "50% resolution, flat shading", "35% resolution, lowest details" };
+static double g_bench_ms[BENCH_N], g_tune_fps[TUNE_LEVELS];
+static int g_bench_n, g_bench_frames, g_tune_level, g_msaa_at_start;
+static Uint32 g_bench_quit;                     /* the result is on the screen: quit at this time */
+static int by_size(const void *a, const void *b) { double d = *(const double *)b - *(const double *)a; return d < 0 ? -1 : d > 0; }
+
+static void tune_apply(int L)
+{
+    static const int full[7] = { 1, 1, 1, 1, 2, 2, 1 };
+    for (int i = 0; i < 7; i++) if (i != 5) g_cfg.det[i] = full[i];   /* the floor detail (5) changes the ring: left as it is */
+    g_opt.msaa = L == 0 && g_msaa_at_start;
+    g_opt.scale = L <= 1 ? 100 : L == 2 ? 75 : L <= 5 ? 50 : 35;
+    if (L >= 4) g_cfg.det[4] = 1;                                     /* the floor texture without perspective */
+    if (L >= 5) g_cfg.det[1] = g_cfg.det[3] = 0;                      /* flat shading */
+    if (L >= 6) g_cfg.det[4] = 0;                                     /* no floor texture */
+    cfg_apply();
+    g_bench_n = 0; g_bench_frames = 0;
+}
+
+static void bench_out(const char *name, const char *mode, const char *line)
+{
+    char d[1000], p[1100];
+    ini_dir(d, sizeof d);
+    snprintf(p, sizeof p, "%s%s", d, name);
+    FILE *f = fopen(p, mode);
+    if (f) { fputs(line, f); fclose(f); }
+}
+
+static int bench_frame(int w, int h)                 /* after every frame; 1 = quit */
+{
+    static Uint64 last;
+    Uint64 now = SDL_GetPerformanceCounter();
+    double ms = last ? (double)(now - last) * 1000.0 / (double)SDL_GetPerformanceFrequency() : 0;
+    last = now;
+    if (g_bench_quit) return (int)(SDL_GetTicks() - g_bench_quit) >= 0;
+    if (++g_bench_frames <= (g_tune ? TUNE_SKIP : BENCH_SKIP)) return 0;
+    g_bench_ms[g_bench_n++] = ms;
+    char t[300];
+    if (g_tune) {
+        if (g_bench_n < TUNE_N) return 0;
+        double worst = 0;
+        int k = TUNE_N / 20, L = g_tune_level, done = 0;
+        qsort(g_bench_ms, TUNE_N, sizeof g_bench_ms[0], by_size);    /* slowest first */
+        for (int i = 0; i < k; i++) worst += g_bench_ms[i];
+        g_tune_fps[L] = worst > 0 ? k * 1000.0 / worst : 9999;
+        printf("tune: %s: slowest 5%% %.0f FPS (target %d)\n", TUNE_NAME[L], g_tune_fps[L], g_tune); fflush(stdout);
+        if (g_tune_fps[L] >= g_tune) done = 1;
+        else if (L + 1 < TUNE_LEVELS) { tune_apply(++g_tune_level); osd_show(T(TUNE_NAME[g_tune_level])); return 0; }
+        else for (int i = 0; i < TUNE_LEVELS; i++) if (g_tune_fps[i] > g_tune_fps[L]) L = i;     /* none holds it: the fastest */
+        tune_apply(L);
+        cfg_save();
+        snprintf(t, sizeof t, "%d %d %d %.0f\n", done, g_tune, L, g_tune_fps[L]);
+        bench_out("tune.txt", "w", t);
+        snprintf(t, sizeof t, "%s: %s (%.0f FPS)", T(done ? "Set" : "The target cannot be reached; the fastest is set"), T(TUNE_NAME[L]), g_tune_fps[L]);
+        osd_show(t);
+        g_bench_quit = SDL_GetTicks() + 2500;
+        return 0;
+    }
+    if (g_bench_n < BENCH_N) return 0;
+    double sum = 0, worst = 0;
+    int k = BENCH_N / 100;
+    for (int i = 0; i < BENCH_N; i++) sum += g_bench_ms[i];
+    qsort(g_bench_ms, BENCH_N, sizeof g_bench_ms[0], by_size);
+    for (int i = 0; i < k; i++) worst += g_bench_ms[i];
+    snprintf(t, sizeof t, "%s: %.0f FPS, %s: %.0f FPS  (%dx%d, %s %d%%, %s: %s)", T("average"), BENCH_N * 1000.0 / sum, T("slowest 1%"),
+             k * 1000.0 / worst, w, h, T("render resolution"), g_opt.scale, T("antialiasing"), T(g_opt.msaa && g_msaa_at_start ? "On" : "Off"));
+    printf("benchmark: %s\n", t); fflush(stdout);
+    osd_show(t);
+    size_t l = strlen(t);
+    snprintf(t + l, sizeof t - l, "\n");
+    bench_out("benchmark.txt", "a", t);
+    g_bench_quit = SDL_GetTicks() + 3000;
+    return 0;
+}
+
+/* only language= of fxfighter.ini (the rest is read later), then lang/<code>.txt and lang/game/<code>.txt */
+static void lang_init(void)
+{
+    char p[1100], line[256];
+    cfg_path(p, sizeof p);
+    FILE *f = fopen(p, "r");
+    while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "language=", 9)) snprintf(g_language, sizeof g_language, "%s", trim(line + 9));
+    if (f) fclose(f);
+    lang_dir(p, sizeof p);
+    lang_load(p, g_language);
+}
+
+#ifdef _WIN32
+int launcher_main(void);                        /* launcher.c */
+#endif
+
+#ifdef __ANDROID__
+/* the drop-down menu of the Android version (PlayMenu.java): while it is open the game stands still, and every change shows at once */
+static void setting(const char *k, int v)
+{
+    if (!strcmp(k, "menu")) { g_menu_open = v != 0; return; }
+    if (!strcmp(k, "fps")) g_opt.fps = v != 0;
+    else if (!strcmp(k, "render_scale")) g_opt.scale = v < 25 ? 25 : v > 100 ? 100 : v;
+    else if (!strcmp(k, "msaa")) g_opt.msaa = v != 0;
+    else if (!strcmp(k, "music")) g_cfg.music = v < 0 ? 0 : v > 10 ? 10 : v;
+    else if (!strcmp(k, "sfx")) g_cfg.sfx = v < 0 ? 0 : v > 10 ? 10 : v;
+    else return;
+    cfg_apply();
+    cfg_save();
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef __ANDROID__
     android_args(&argc, argv);
 #endif
+#ifdef _WIN32
+    /* one program: started plainly it is the launcher, whose Play starts it again with --play (a process of its own) */
+    if (!getenv("FX_AUTOTEST") && (argc < 2 || !strcmp(argv[1], "--launcher") || !strcmp(argv[1], "--template") ||
+        !strcmp(argv[1], "--game-template") || !strcmp(argv[1], "--import-texts") || !strcmp(argv[1], "--import")))
+        return launcher_main();
+#endif
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--play")) { memmove(argv + i, argv + i + 1, (size_t)(argc - i) * sizeof *argv); argc--; i--; }
+    for (int i = 1; i < argc; i++) {             /* known before the window is made (antialiasing, no waiting, no sound) */
+        if (!strcmp(argv[i], "--benchmark")) g_bench = 1;
+        if (!strcmp(argv[i], "--tune") && i + 1 < argc) g_tune = atoi(argv[i + 1]) < 10 ? 60 : atoi(argv[i + 1]);
+    }
+    lang_init();
     if (!try_open_pac(argc, argv)) {
         fprintf(stderr, "FIGHT.PAC not found. Usage: fxfighter [path/to/FIGHT.PAC]\n");
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FX Fighter", "FIGHT.PAC not found.\nPut fxfighter next to FIGHT.PAC or pass its path.", NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open Fighter Turbo",
+            T("FIGHT.PAC was not found. Import the game's files in the launcher (Game files page), or give the path of FIGHT.PAC."), NULL);
         return 1;
     }
     for (int i = 1; i < argc; i++)
@@ -3148,15 +3519,16 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0 && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
 #ifdef __ANDROID__
+    g_setting_event = SDL_RegisterEvents(1);
+#endif
+#ifdef __ANDROID__
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
 #endif
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
-    /* window size: options.cfg (window_w / window_h), overridden by --size WxH */
+    /* window size: fxfighter.ini (window_w / window_h), overridden by --size WxH */
     {
         int is_shot = 0;
         for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--screenshot")) is_shot = 1;
@@ -3168,19 +3540,22 @@ int main(int argc, char **argv)
             }
         }
     }
-    SDL_Window *win = SDL_CreateWindow("FX Fighter Turbo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, g_opt.msaa || g_tune ? 1 : 0);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, g_opt.msaa || g_tune ? 4 : 0);
+    SDL_Window *win = SDL_CreateWindow("Open Fighter Turbo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        g_cfg.win_w, g_cfg.win_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                                        (getenv("FX_AUTOTEST") ? SDL_WINDOW_HIDDEN : 0));   /* tests: no window on the screen */
     if (!win) {
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-        win = SDL_CreateWindow("FX Fighter Turbo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        win = SDL_CreateWindow("Open Fighter Turbo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                g_cfg.win_w, g_cfg.win_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (getenv("FX_AUTOTEST") ? SDL_WINDOW_HIDDEN : 0));
     }
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
     g_win = win;
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) { fprintf(stderr, "GL: %s\n", SDL_GetError()); return 1; }
+    { int mb = 0; SDL_GL_GetAttribute(SDL_GL_MULTISAMPLEBUFFERS, &mb); g_msaa_at_start = mb > 0; }
     SDL_GL_SetSwapInterval(1);
     if (!getenv("FX_AUTOTEST")) SDL_RaiseWindow(win);            /* to the front, also when started by the launcher */
     glEnable(GL_DEPTH_TEST);
@@ -3208,6 +3583,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--2p")) { two_players = 1; g_debug_fight = 1; }
         else if (!strcmp(argv[i], "--demo")) { demo = 1; g_debug_fight = 1; }
         else if (!strcmp(argv[i], "--fight")) g_debug_fight = 1;
+        else if (!strcmp(argv[i], "--benchmark") || (!strcmp(argv[i], "--tune") && i + 1 < argc)) {
+            if (argv[i][2] == 't') { g_tune = atoi(argv[++i]); if (g_tune < 10) g_tune = 60; } else g_bench = 1;
+            demo = 1; g_debug_fight = 1; p1 = 4; p2 = 6; arena = 6;
+        }
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) i++;       /* handled before the window is created */
         else if (!strcmp(argv[i], "--screen") && i + 1 < argc) { if (!strcmp(argv[++i], "fe3d")) screen = 1; }
     }
@@ -3234,7 +3613,9 @@ int main(int argc, char **argv)
         if (!g_debug_fight) g_fe_ok = fe_load();
         video_dirs_init();
     } else if (getenv("FX_PREFDIR")) cfg_load();   /* tests: screenshots with a given options.cfg */
-    srand(shot ? 1234u : (unsigned)SDL_GetTicks() ^ 0x5eed);
+    srand(shot || g_bench || g_tune ? 1234u : (unsigned)SDL_GetTicks() ^ 0x5eed);
+    if (g_tune) { g_tune_level = g_msaa_at_start ? 0 : 1; tune_apply(g_tune_level); osd_show(T(TUNE_NAME[g_tune_level])); }
+    if (g_bench) osd_show(T("Benchmark is running ..."));
 
     if (g_debug_fight || (shot && screen < 0)) {
         if (p1 < 0) p1 = next_fighter(0, 1);
@@ -3251,11 +3632,10 @@ int main(int argc, char **argv)
         g_two_players = two_players;
     } else if (g_fe_ok) {                           /* 0x44427a: the logos, then the intro */
         static const char *const INTRO[4] = { "arglogo", "brender", "fxlogo", "fxintro" };
-        play_videos(INTRO, 4, fe_enter);
+        if (g_opt.intro && !g_bench && !g_tune) play_videos(INTRO, 4, fe_enter); else fe_enter();
     } else if (!shot) {                            /* the menus are the original's scripts: they need FIGHT.EXE */
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FX Fighter Turbo",
-            "The menus need the original FIGHT.EXE next to FIGHT.PAC (see README.md).\n"
-            "A single fight without menus: fxfighter FIGHT.PAC --p1 1 --p2 2", win);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open Fighter Turbo",
+            T("The menus need the original FIGHT.EXE next to FIGHT.PAC. Import the game's files in the launcher (Game files page)."), win);
         return 1;
     }
 
@@ -3299,6 +3679,9 @@ int main(int argc, char **argv)
 #endif
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+#ifdef __ANDROID__
+            if (g_setting_event && e.type == g_setting_event) { setting((const char *)e.user.data1, e.user.code); SDL_free(e.user.data1); continue; }
+#endif
             if (e.type == SDL_QUIT) running = 0;
             else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_RESIZED) {
                 Uint32 wf = SDL_GetWindowFlags(win);       /* remember a window size set by dragging the edge */
@@ -3325,6 +3708,13 @@ int main(int argc, char **argv)
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
                 Fighter *a = &g_f[0], *b = &g_f[1];
                 SDL_Keycode k = e.key.keysym.sym;
+                if (k == SDLK_F11 && (SDL_GetModState() & KMOD_CTRL)) {      /* Ctrl+F11: frames per second */
+                    g_opt.fps = osd_fps = !osd_fps;
+                    cfg_save();
+                    osd_show(T(osd_fps ? "FPS display on" : "FPS display off"));
+                    continue;
+                }
+                if (k == SDLK_F12) { g_shot_req = 1; continue; }
                 if (g_state == ST_VIDEO) { if (k != SDLK_F11) { video_key(k); continue; } }
                 if (g_state == ST_CREDITS) { if (k == SDLK_ESCAPE || k == SDLK_SPACE) g_cr.abort = 1; continue; }
                 if (g_state == ST_FIGHT && g_fe_mode == 0) { fe_enter(); continue; }   /* any key ends the demo */
@@ -3344,24 +3734,37 @@ int main(int argc, char **argv)
                     if ((unsigned)sc < SDL_NUM_SCANCODES) g_fe_latch[sc] = 1;
                 }
                 /* keys valid everywhere */
-                if (k == SDLK_m) music_toggle();
-                else if (k == SDLK_MINUS || k == SDLK_KP_MINUS) { if (g_cfg.music > 0) g_cfg.music--; cfg_apply(); cfg_save(); }
-                else if (k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS) { if (g_cfg.music < 10) g_cfg.music++; cfg_apply(); cfg_save(); }
+                if (k == SDLK_m) { music_toggle(); osd_show(T(music_playing() ? "Music on" : "Music off")); }
+                else if (k == SDLK_MINUS || k == SDLK_KP_MINUS || k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS) {
+                    int up = k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS;
+                    if (up && g_cfg.music < 10) g_cfg.music++;
+                    if (!up && g_cfg.music > 0) g_cfg.music--;
+                    cfg_apply(); cfg_save();
+                    char t[96]; snprintf(t, sizeof t, "%s: %d%%", T("Music volume"), g_cfg.music * 10);
+                    osd_show(t);
+                }
                 else if (k == SDLK_F9) res_cycle((SDL_GetModState() & KMOD_SHIFT) ? -1 : 1);
                 else if (k == SDLK_F11 || (k == SDLK_RETURN && (SDL_GetModState() & KMOD_ALT))) {
                     g_cfg.fullscreen = !g_cfg.fullscreen; cfg_apply(); cfg_save();
+                    osd_show(T(g_cfg.fullscreen ? "Fullscreen" : "Window"));
                 }
                 else if (g_state == ST_FE3D) { }
                 else if (k == SDLK_ESCAPE) {             /* the fight ends: back to the menus (no menus: quit) */
                     if (g_fe_ok) fe_enter(); else running = 0;
                 }
                 else if (k == SDLK_p || k == SDLK_PAUSE) g_fight_paused = !g_fight_paused;
-                else if (k == SDLK_x) sfx_toggle();
+                else if (k == SDLK_x) { sfx_toggle(); osd_show(T(sfx_enabled() ? "Sound effects on" : "Sound effects off")); }
                 else if (!g_debug_fight && k >= SDLK_F1 && k <= SDLK_F6) {   /* 0x4414c7: detail keys in a fight */
                     static const int SLOT[6] = { 0, 2, 1, 3, 4, 6 };       /* F1/F2 texture, F3/F4 shading P1/P2 */
                     int d = SLOT[k - SDLK_F1];
                     if (d == 4) g_cfg.det[4] = (g_cfg.det[4] + 1) % 3;      /* F5: floor texture off / tx / per */
                     else g_cfg.det[d] ^= 1;                                  /* F6: background on / off */
+                    static const char *const DN[7] = { "Player 1 textures", "Player 1 smooth shading", "Player 2 textures",
+                                                       "Player 2 smooth shading", "Floor texture", "", "Background" };
+                    static const char *const FL[3] = { "Off", "On", "Perspective" };
+                    char t[160];
+                    snprintf(t, sizeof t, "%s: %s", T(DN[d]), d == 4 ? T(FL[g_cfg.det[4]]) : T(g_cfg.det[d] ? "On" : "Off"));
+                    osd_show(t);
                 }
                 else if (k == SDLK_F1) { g_game = !g_game; if (g_game) { g_yaw = -1.5708f; g_pitch = 0.28f; g_dist = 3.6f; } }
                 else if (k == SDLK_n) {
@@ -3416,18 +3819,20 @@ int main(int argc, char **argv)
         if (dt > 0.25) dt = 0.25;
         if (getenv("FX_SPEED")) dt *= atof(getenv("FX_SPEED"));   /* testing: fast forward */
         acc += dt;
-        if (g_state == ST_VIDEO) { video_update(dt); acc = 0; }
+        if (g_menu_open) acc = 0;                    /* Android: the drop-down menu is open */
+        else if (g_state == ST_VIDEO) { video_update(dt); acc = 0; }
         else if (g_state == ST_CREDITS) { credits_update(dt); acc = 0; }
         else if (g_state == ST_FE3D) {
             while (acc >= FE_TICK && g_state == ST_FE3D) { if (!fe_tick()) running = 0; acc -= FE_TICK; }
             if (g_state != ST_FE3D) acc = 0;
             g_fe_alpha = (float)(acc / FE_TICK);   /* 15 Hz scripts, smooth drawing */
-            if (++title_cnt % 30 == 0) SDL_SetWindowTitle(win, "FX Fighter Turbo (open port)");
+            if (++title_cnt % 30 == 0) SDL_SetWindowTitle(win, "Open Fighter Turbo (open port)");
         } else if (g_cont.on) {                      /* continue screen: the fight is frozen */
             while (g_cont.on && acc >= tick_secs()) { cont_tick(); acc -= tick_secs(); }
             if (!g_cont.on) acc = 0;
         } else if (g_game) {
-            if (g_fight_paused) acc = 0;
+            if (g_fight_paused || g_menu_open) acc = 0;
+            if (g_bench || g_tune) acc = tick_secs();
             while (acc >= tick_secs() && g_state == ST_FIGHT) {
                 read_input();
                 fight_tick(&g_fight);
@@ -3445,8 +3850,12 @@ int main(int argc, char **argv)
         int w, h;
         SDL_GL_GetDrawableSize(win, &w, &h);
         render_frame(w, h);
+        if (g_shot_req) { g_shot_req = 0; save_screenshot(w, h); }
+        if (g_active_tex) g_active_tex(GL_TEXTURE0);
+        osd_draw(w, h);
         SDL_GL_SwapWindow(win);
-        if (!g_cfg.vsync) SDL_Delay(1);
+        if ((g_bench || g_tune) && bench_frame(w, h)) running = 0;
+        else if (!g_cfg.vsync && !g_bench && !g_tune) SDL_Delay(1);
     }
     if (g_cfg_dirty) cfg_save();
     for (int i = 0; i < 2; i++) if (g_pad[i]) SDL_GameControllerClose(g_pad[i]);

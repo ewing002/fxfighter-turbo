@@ -574,6 +574,7 @@ static void process_events(Fight *f, int i)
                 p->s -= sg * diff; f->p[i ^ 1].s += sg * diff;
             }
             if (p->health < 0) p->health = 0;
+            if (f->no_damage && !p->cpu) p->health = MAX_HEALTH;
         }
         if (p->move != move_before || CUR(p) != ms_before) return;
         p->sp++;
@@ -682,6 +683,7 @@ static void resolve_hit(Fight *f, int i)
             if (++v->combo > 19) v->combo = 19;
         }
         if (v->health < 0) v->health = 0;
+        if (f->no_damage && !v->cpu) v->health = MAX_HEALTH;
         v->hit_flash = 8;
     }
     /* blood 1..4 (0x17) on a hit, block sparks 1..4 (0x13) when the reaction blocks it, by the

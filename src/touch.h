@@ -8,6 +8,8 @@ unsigned touch_take(void);
 void     android_args(int *argc, char **argv);  /* FX_NAME=value arguments become environment variables; log.txt */
 enum { FXS_FIGHT = 1, FXS_PAUSED = 4, FXS_CINEMA = 8 };
 extern volatile int g_fx_state;                 /* asked by the Java side: what the buttons should look like and do */
+extern unsigned g_setting_event;                /* SDL event of the drop-down menu (GameActivity.nativeSetting): data1 = key, code = value */
+void     android_open_menu(void);               /* GameActivity.openMenu: the drop-down menu (the controller's menu button) */
 #else
 #define touch_take() 0u
 #endif

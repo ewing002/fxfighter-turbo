@@ -152,6 +152,9 @@ static void voice_start(Voice *vc, const Sample *s)
 static SDL_AudioDeviceID g_dev;
 static drmp3 g_mp3;
 static stb_vorbis *g_ogg;                     /* the open Ogg track, or NULL when the track is an MP3 */
+static FILE *g_wav;                           /* the open WAV track (44.1 kHz, 16 bits, stereo: the CD's audio track as it is) */
+static long  g_wav_data;
+static size_t g_wav_len, g_wav_pos;
 static int   g_mopen, g_track = -1, g_music_on = 1, g_sfx_on = 1;
 static float g_mvol = 0.6f, g_svol = 0.9f;
 static char  g_dir[1024];
@@ -171,6 +174,16 @@ static void SDLCALL audio_cb(void *ud, Uint8 *stream, int len)
         int done = 0;
         while (done < frames) {
             drmp3_uint64 got;
+            if (g_wav) {
+                if (g_wav_pos >= g_wav_len) { if (fseek(g_wav, g_wav_data, SEEK_SET)) break; g_wav_pos = 0; }   /* auto repeat */
+                size_t want = (size_t)(frames - done) * 4;
+                if (want > g_wav_len - g_wav_pos) want = g_wav_len - g_wav_pos;
+                size_t r = fread(out + done * 2, 1, want, g_wav) / 4 * 4;
+                if (!r) break;
+                g_wav_pos += r;
+                done += (int)(r / 4);
+                continue;
+            }
             if (g_ogg) got = (drmp3_uint64)stb_vorbis_get_samples_short_interleaved(g_ogg, 2, out + done * 2, (frames - done) * 2);
             else got = drmp3_read_pcm_frames_s16(&g_mp3, (drmp3_uint64)(frames - done), out + done * 2);
             if (got == 0) {                       /* loop like the CD player's auto repeat */
@@ -271,12 +284,36 @@ static int file_exists(const char *p) { FILE *f = fopen(p, "rb"); if (f) fclose(
 /* the open music file is closed with the audio device locked (or not yet running) */
 static void music_close_locked(void)
 {
-    if (g_ogg) { stb_vorbis_close(g_ogg); g_ogg = NULL; g_mopen = 0; }
+    if (g_wav) { fclose(g_wav); g_wav = NULL; g_mopen = 0; }
+    else if (g_ogg) { stb_vorbis_close(g_ogg); g_ogg = NULL; g_mopen = 0; }
     else if (g_mopen) { drmp3_uninit(&g_mp3); g_mopen = 0; }
 }
 
-/* file names of a track, in the order they are tried: Ogg Vorbis first, then MP3 */
-static const char *const TRACK_FMT[] = { "%strack%02d.ogg", "%strack_%02d.ogg", "%strack%02d.mp3" };
+/* file names of a track, in the order they are tried: Ogg Vorbis, MP3, then WAV (the launcher's import from a .cue / .bin image) */
+static const char *const TRACK_FMT[] = { "%strack%02d.ogg", "%strack_%02d.ogg", "%strack%02d.mp3", "%strack%02d.wav" };
+
+static int wav_open(const char *p)
+{
+    FILE *f = fopen(p, "rb");
+    uint8_t h[12], c[8];
+    if (!f || fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) { if (f) fclose(f); return 0; }
+    int fmt_ok = 0;
+    while (fread(c, 1, 8, f) == 8) {
+        uint32_t n = c[4] | c[5] << 8 | c[6] << 16 | (uint32_t)c[7] << 24;
+        if (!memcmp(c, "fmt ", 4)) {
+            uint8_t q[16];
+            if (n < 16 || fread(q, 1, 16, f) != 16) break;
+            fmt_ok = q[0] == 1 && q[2] == 2 && (q[4] | q[5] << 8 | q[6] << 16) == 44100 && q[14] == 16;
+            fseek(f, (long)(n - 16 + (n & 1)), SEEK_CUR);
+        } else if (!memcmp(c, "data", 4)) {
+            if (!fmt_ok) break;
+            g_wav = f; g_wav_data = ftell(f); g_wav_len = n / 4 * 4; g_wav_pos = 0;
+            return 1;
+        } else fseek(f, (long)(n + (n & 1)), SEEK_CUR);
+    }
+    fclose(f);
+    return 0;
+}
 
 int audio_init(const Pac *pac, const char *const *dirs, int ndirs)
 {
@@ -326,6 +363,8 @@ void music_play(int track)
                 continue;
             }
             g_ogg = v; g_mopen = 1;
+        } else if (f == 3) {
+            if (wav_open(p)) g_mopen = 1; else printf("music: %s is not a 44.1 kHz 16-bit stereo WAV, skipped\n", p);
         } else if (drmp3_init_file(&g_mp3, p, NULL)) {
             if (g_mp3.sampleRate != 44100 || g_mp3.channels != 2) drmp3_uninit(&g_mp3);   /* CD rips: 44.1k stereo */
             else g_mopen = 1;
